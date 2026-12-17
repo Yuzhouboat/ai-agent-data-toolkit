@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.codex/hooks/mlflow_stop.py\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

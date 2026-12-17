@@ -1,4 +1,9 @@
-"""Adapt a project-local Codex Stop event to MLflow's notify-hook payload."""
+"""Adapt a Codex Stop event to MLflow's notify-hook payload.
+
+Installed per project at <project>/.codex/hooks/ or globally at ~/.codex/hooks/.
+Either way, MLflow settings resolve from the folder that contains `.codex`:
+the project's .codex/mlflow-tracing.json, or ~/.codex/mlflow-tracing.json.
+"""
 
 import json
 from pathlib import Path
@@ -6,6 +11,7 @@ import re
 import subprocess
 import sys
 
+# Parent of the .codex folder: the project root, or the home directory if global.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MLFLOW_COMMAND = ["npx", "-y", "@mlflow/codex@0.4.0", "notify-hook"]
 
@@ -52,7 +58,7 @@ def notify_payload(event):
         "type": "agent-turn-complete",
         "thread-id": event["session_id"],
         "turn-id": event.get("turn_id", ""),
-        "cwd": str(PROJECT_ROOT),
+        "cwd": event.get("cwd") or str(PROJECT_ROOT),
         "input-messages": [prompt],
         "last-assistant-message": event.get("last_assistant_message") or "",
     }
@@ -62,7 +68,7 @@ def run(event):
     payload = notify_payload(event)
     if payload is None:
         return
-    # Resolve project MLflow settings from the script's project, even if Codex
+    # Resolve MLflow settings from the folder that owns this script, even if Codex
     # was launched from a subdirectory. Credentials remain in the environment.
     result = subprocess.run(
         MLFLOW_COMMAND + [json.dumps(payload)],
