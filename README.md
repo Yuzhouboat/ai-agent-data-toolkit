@@ -104,10 +104,9 @@ TABLEAU_PAT_NAME, TABLEAU_PAT_VALUE). Remind me to restart the agent,
 complete the Atlassian login, and, for Codex, trust the project and its Stop hook.
 ````
 
-This prompt follows `main` for the latest published configuration. To pin an
-installation, replace `main` in `BASE` with an existing release tag. The latest
-tagged release, `v2.0.0`, predates Tableau support; use the manual alternative
-below to install these changes before they are published to `main`.
+This prompt and the global install prompt follow `main` for the latest published
+configuration. To pin an installation, replace `main` in `BASE` with a release tag such as
+`v2.1.0`, the first release with Tableau support and global install.
 
 </details>
 
