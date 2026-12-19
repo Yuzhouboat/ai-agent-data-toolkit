@@ -10,7 +10,8 @@
     "aws-mcp",
     "github",
     "atlassian",
-    "tableau"
+    "tableau",
+    "cloudflare"
   ],
   "hooks": {
     "Stop": [

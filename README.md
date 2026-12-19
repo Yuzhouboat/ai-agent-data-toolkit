@@ -1,7 +1,7 @@
 # ai-agent-data-toolkit
 
 Config that connects **Claude Code** and **Codex** to **MySQL, AWS / Redshift,
-GitHub, Atlassian and Tableau**, with conversations traced to **MLflow**.
+GitHub, Atlassian, Tableau and Cloudflare**, with conversations traced to **MLflow**.
 
 Install it in one of two ways:
 
@@ -105,7 +105,7 @@ When done, report: files created, files merged (what was added), conflicts and
 how they were resolved, backups made, and the environment variables I need to
 export (MYSQL_*, GITHUB_PERSONAL_ACCESS_TOKEN, ATLASSIAN_SITE_URL, ATLASSIAN_EMAIL, ATLASSIAN_API_TOKEN,
 MLFLOW_TRACKING_USERNAME, MLFLOW_TRACKING_PASSWORD, AWS credentials, TABLEAU_SERVER, TABLEAU_SITE_NAME,
-TABLEAU_PAT_NAME, TABLEAU_PAT_VALUE). Remind me to restart the agent,
+TABLEAU_PAT_NAME, TABLEAU_PAT_VALUE, CLOUDFLARE_API_TOKEN). Remind me to restart the agent,
 and, for Codex, trust the project and its Stop hook.
 ````
 
@@ -197,9 +197,9 @@ Tracing covers every folder, including private projects:
 ### Remove the global install
 
 - **Claude:** `claude mcp remove --scope user <name>` for `mysql`, `aws-mcp`, `github`,
-  `atlassian` and `tableau`. Remove the toolkit's `env` keys and `Stop` hook entry from
+  `atlassian`, `tableau` and `cloudflare`. Remove the toolkit's `env` keys and `Stop` hook entry from
   `~/.claude/settings.json`.
-- **Codex:** delete those five `[mcp_servers.*]` tables from `~/.codex/config.toml`. Remove
+- **Codex:** delete those six `[mcp_servers.*]` tables from `~/.codex/config.toml`. Remove
   the toolkit's `Stop` entry from `~/.codex/hooks.json`, and delete
   `~/.codex/hooks/mlflow_stop.py` and `~/.codex/mlflow-tracing.json`. You can restore
   the `.bak` files instead.
@@ -239,6 +239,7 @@ Use the full path if you saved the file elsewhere. Only source files you trust.
 | `TABLEAU_SITE_NAME` | Tableau site Content URL (not the display name); empty for the default Tableau Server site |
 | `TABLEAU_PAT_NAME`, `TABLEAU_PAT_VALUE` | Tableau personal access token name and secret |
 | `TABLEAU_AUTH` (optional) | Tableau authentication mode; leave unset to use `pat` with the credentials above |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token (Bearer auth to `https://mcp.cloudflare.com/mcp`) |
 
 Atlassian uses the community [`mcp-atlassian`](https://github.com/sooperset/mcp-atlassian) server (pinned to `0.24.10`, run with `uvx`) with a plain API token, so no browser login or Atlassian admin setting is needed. Create the token without scopes.
 
@@ -260,6 +261,12 @@ connection. You can then search workbooks and views, inspect data source
 metadata, or query accessible data. Access follows the Tableau token owner's
 permissions.
 
+Cloudflare uses the official remote MCP server at `https://mcp.cloudflare.com/mcp`
+with an API token sent as a Bearer header, so no browser OAuth login is needed. Create
+the token at <https://dash.cloudflare.com/profile/api-tokens> with only the permissions
+the agent needs, export `CLOUDFLARE_API_TOKEN`, and restart the agent. Access follows
+the token's permissions.
+
 ## Start
 
 | | Claude Code | Codex |
@@ -273,9 +280,9 @@ For a global install, skip project trust. You still need to trust the Codex `Sto
 
 | File | Purpose |
 |---|---|
-| `.mcp.json` | Claude MCP servers: `mysql`, `aws-mcp` (us-east-1), `github`, `atlassian`, `tableau` |
+| `.mcp.json` | Claude MCP servers: `mysql`, `aws-mcp` (us-east-1), `github`, `atlassian`, `tableau`, `cloudflare` |
 | `.claude/settings.json` | Enables the servers, MLflow destination and `Stop` tracing hook |
-| `.codex/config.toml` | Codex MCP servers (same five) |
+| `.codex/config.toml` | Codex MCP servers (same six) |
 | `.codex/hooks.json`, `.codex/hooks/mlflow_stop.py` | Codex `Stop` hook that sends each turn to MLflow |
 | `.codex/mlflow-tracing.json` | Codex MLflow destination |
 | `global/codex-hooks.json` | Codex `Stop` hook for global installs (`~/.codex/hooks.json`) |
@@ -291,6 +298,7 @@ edit `env` in `.claude/settings.json` (or `.claude/settings.local.json`) and
 - **Redshift queries fail:** your AWS identity needs Redshift data permissions, not just login.
 - **Atlassian unavailable:** check `ATLASSIAN_SITE_URL`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` are exported, the token is not expired, and `uvx` is installed.
 - **Tableau authentication fails:** check `TABLEAU_SERVER` and the site's Content URL in `TABLEAU_SITE_NAME`; `TABLEAU_PAT_NAME` is the token name, not your username. Replace an expired token and restart the agent.
+- **Cloudflare unauthorized:** check `CLOUDFLARE_API_TOKEN` is exported, active, and has the permissions for the account or zone you are querying.
 - **No Codex traces:** make sure the project and its `Stop` hook are trusted in `/hooks`.
 - **Duplicate servers or traces:** a project install and a global install are both active.
   Remove one of them.

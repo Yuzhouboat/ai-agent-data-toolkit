@@ -66,6 +66,10 @@ env_vars = [
 ]
 startup_timeout_sec = 120
 
+[mcp_servers.cloudflare]
+url = "https://mcp.cloudflare.com/mcp"
+bearer_token_env_var = "CLOUDFLARE_API_TOKEN"
+
 [shell_environment_policy]
 inherit = "core"
 
