@@ -111,7 +111,7 @@ and, for Codex, trust the project and its Stop hook.
 
 This prompt and the global install prompt follow `main` for the latest published
 configuration. To pin an installation, replace `main` in `BASE` with a release tag such as
-`v2.1.0`, the first release with Tableau support and global install.
+`v2.2.0`, the first release with Cloudflare support (`v2.1.0` added Tableau and global install).
 
 </details>
 
