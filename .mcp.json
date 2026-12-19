@@ -1,15 +1,28 @@
 {
   "mcpServers": {
     "atlassian": {
-      "type": "http",
-      "url": "https://mcp.atlassian.com/v2/mcp",
-      "headers": {
-        "Authorization": "${ATLASSIAN_AUTH}"
+      "command": "uvx",
+      "args": [
+        "mcp-atlassian@0.24.10"
+      ],
+      "env": {
+        "JIRA_URL": "${ATLASSIAN_SITE_URL}",
+        "JIRA_USERNAME": "${ATLASSIAN_EMAIL}",
+        "JIRA_API_TOKEN": "${ATLASSIAN_API_TOKEN}",
+        "CONFLUENCE_URL": "${ATLASSIAN_SITE_URL}/wiki",
+        "CONFLUENCE_USERNAME": "${ATLASSIAN_EMAIL}",
+        "CONFLUENCE_API_TOKEN": "${ATLASSIAN_API_TOKEN}"
       }
     },
     "mysql": {
       "command": "npx",
-      "args": ["-y", "@toolbox-sdk/server@latest", "--prebuilt", "mysql", "--stdio"],
+      "args": [
+        "-y",
+        "@toolbox-sdk/server@latest",
+        "--prebuilt",
+        "mysql",
+        "--stdio"
+      ],
       "env": {
         "MYSQL_HOST": "${MYSQL_HOST:-localhost}",
         "MYSQL_PORT": "${MYSQL_PORT:-3306}",
@@ -20,11 +33,17 @@
     },
     "aws-mcp": {
       "command": "uvx",
-      "args": ["mcp-proxy-for-aws@1.6.3", "https://aws-mcp.us-east-1.api.aws/mcp"]
+      "args": [
+        "mcp-proxy-for-aws@1.6.3",
+        "https://aws-mcp.us-east-1.api.aws/mcp"
+      ]
     },
     "tableau": {
       "command": "npx",
-      "args": ["-y", "@tableau/mcp-server@6.0.4"],
+      "args": [
+        "-y",
+        "@tableau/mcp-server@6.0.4"
+      ],
       "env": {
         "SERVER": "${TABLEAU_SERVER}",
         "SITE_NAME": "${TABLEAU_SITE_NAME}",

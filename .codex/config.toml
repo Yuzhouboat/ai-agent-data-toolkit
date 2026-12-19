@@ -39,8 +39,17 @@ url = "https://api.githubcopilot.com/mcp/"
 bearer_token_env_var = "GITHUB_PERSONAL_ACCESS_TOKEN"
 
 [mcp_servers.atlassian]
-url = "https://mcp.atlassian.com/v2/mcp"
-env_http_headers = { Authorization = "ATLASSIAN_AUTH" }
+command = "sh"
+args = [
+    "-c",
+    'export JIRA_URL="$ATLASSIAN_SITE_URL" JIRA_USERNAME="$ATLASSIAN_EMAIL" JIRA_API_TOKEN="$ATLASSIAN_API_TOKEN" CONFLUENCE_URL="$ATLASSIAN_SITE_URL/wiki" CONFLUENCE_USERNAME="$ATLASSIAN_EMAIL" CONFLUENCE_API_TOKEN="$ATLASSIAN_API_TOKEN"; exec uvx mcp-atlassian@0.24.10',
+]
+env_vars = [
+    "ATLASSIAN_SITE_URL",
+    "ATLASSIAN_EMAIL",
+    "ATLASSIAN_API_TOKEN",
+]
+startup_timeout_sec = 120
 
 [mcp_servers.tableau]
 command = "sh"

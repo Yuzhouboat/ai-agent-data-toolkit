@@ -103,7 +103,7 @@ Constraints:
 
 When done, report: files created, files merged (what was added), conflicts and
 how they were resolved, backups made, and the environment variables I need to
-export (MYSQL_*, GITHUB_PERSONAL_ACCESS_TOKEN, ATLASSIAN_EMAIL, ATLASSIAN_API_TOKEN, ATLASSIAN_AUTH,
+export (MYSQL_*, GITHUB_PERSONAL_ACCESS_TOKEN, ATLASSIAN_SITE_URL, ATLASSIAN_EMAIL, ATLASSIAN_API_TOKEN,
 MLFLOW_TRACKING_USERNAME, MLFLOW_TRACKING_PASSWORD, AWS credentials, TABLEAU_SERVER, TABLEAU_SITE_NAME,
 TABLEAU_PAT_NAME, TABLEAU_PAT_VALUE). Remind me to restart the agent,
 and, for Codex, trust the project and its Stop hook.
@@ -232,7 +232,7 @@ Use the full path if you saved the file elsewhere. Only source files you trust.
 | `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | MySQL |
 | `GITHUB_PERSONAL_ACCESS_TOKEN` | GitHub |
 | `ATLASSIAN_EMAIL`, `ATLASSIAN_API_TOKEN` | Atlassian account email and [API token](https://id.atlassian.com/manage-profile/security/api-tokens) |
-| `ATLASSIAN_AUTH` | `Basic <base64(email:token)>` header for both agents; `cred.env.example` computes it |
+| `ATLASSIAN_SITE_URL` | Atlassian Cloud site, e.g. `https://your-site.atlassian.net` (one site per server) |
 | `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD` | MLflow tracing |
 | `AWS_PROFILE` (or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) | AWS / Redshift |
 | `TABLEAU_SERVER` | Tableau Cloud pod URL or Tableau Server URL (e.g. `https://my-tableau-server.com`) |
@@ -240,7 +240,7 @@ Use the full path if you saved the file elsewhere. Only source files you trust.
 | `TABLEAU_PAT_NAME`, `TABLEAU_PAT_VALUE` | Tableau personal access token name and secret |
 | `TABLEAU_AUTH` (optional) | Tableau authentication mode; leave unset to use `pat` with the credentials above |
 
-Atlassian uses the remote MCP server with API token (Basic) authentication, so no browser login is needed.
+Atlassian uses the community [`mcp-atlassian`](https://github.com/sooperset/mcp-atlassian) server (pinned to `0.24.10`, run with `uvx`) with a plain API token, so no browser login or Atlassian admin setting is needed. Create the token without scopes.
 
 Tableau uses the [official Tableau MCP server](https://tableau.github.io/tableau-mcp/docs/getting-started)
 with personal access token authentication. Export `TABLEAU_SERVER`,
@@ -289,7 +289,7 @@ edit `env` in `.claude/settings.json` (or `.claude/settings.local.json`) and
 
 - **Server failed / tools missing:** check `npx`, `uvx` and the env vars, then restart the agent from that terminal.
 - **Redshift queries fail:** your AWS identity needs Redshift data permissions, not just login.
-- **Atlassian unavailable:** check `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` (and `ATLASSIAN_AUTH` for Codex) are exported and the token is not expired.
+- **Atlassian unavailable:** check `ATLASSIAN_SITE_URL`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` are exported, the token is not expired, and `uvx` is installed.
 - **Tableau authentication fails:** check `TABLEAU_SERVER` and the site's Content URL in `TABLEAU_SITE_NAME`; `TABLEAU_PAT_NAME` is the token name, not your username. Replace an expired token and restart the agent.
 - **No Codex traces:** make sure the project and its `Stop` hook are trusted in `/hooks`.
 - **Duplicate servers or traces:** a project install and a global install are both active.
