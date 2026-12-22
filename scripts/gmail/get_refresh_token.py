@@ -4,11 +4,11 @@
 Run this on a machine with a browser, once. Needs a *Desktop app* OAuth client
 (Google Cloud console > personal mode onboarding, "Use this client for an AI-powered agent").
 
-    (GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET come from the environment or cred.env)
+    (GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET come from environment variables)
     python3 scripts/gmail/get_refresh_token.py            # read-only (default)
     python3 scripts/gmail/get_refresh_token.py --scopes readonly compose
 
-Then put the printed GMAIL_REFRESH_TOKEN into your private cred.env.
+Then put the printed GMAIL_REFRESH_TOKEN into your private cred.env, like the other credentials.
 """
 import argparse
 import base64
@@ -22,9 +22,6 @@ import threading
 import urllib.parse
 import urllib.request
 import webbrowser
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _credenv  # noqa: E402
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -41,11 +38,10 @@ def main():
     ap.add_argument("--scopes", nargs="+", choices=SCOPES, default=["readonly"])
     ap.add_argument("--port", type=int, default=0, help="loopback port (default: random free port)")
     ap.add_argument("--no-browser", action="store_true", help="print the URL instead of opening a browser")
-    ap.add_argument("--save", action="store_true", help="write GMAIL_REFRESH_TOKEN into cred.env instead of printing it")
     args = ap.parse_args()
 
-    client_id = _credenv.get("GMAIL_CLIENT_ID")
-    client_secret = _credenv.get("GMAIL_CLIENT_SECRET")
+    client_id = os.environ.get("GMAIL_CLIENT_ID")
+    client_secret = os.environ.get("GMAIL_CLIENT_SECRET")
     if not client_id or not client_secret:
         sys.exit("Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET first.")
 
@@ -116,13 +112,8 @@ def main():
 
     if "refresh_token" not in tok:
         sys.exit("No refresh_token returned. Revoke the app at https://myaccount.google.com/permissions and retry.")
-    if args.save:
-        _credenv.upsert({"GMAIL_REFRESH_TOKEN": tok["refresh_token"]})
-        print(f"Saved GMAIL_REFRESH_TOKEN to {os.path.abspath(_credenv.path())}")
-    else:
-        print("Add this to your private cred.env (do not commit it):\n")
-        print(f"export GMAIL_REFRESH_TOKEN='{tok['refresh_token']}'")
-
+    print("Add this to your cred.env (do not commit it), then reload your shell:\n")
+    print(f"export GMAIL_REFRESH_TOKEN='{tok['refresh_token']}'")
 
 if __name__ == "__main__":
     main()

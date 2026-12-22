@@ -2,7 +2,7 @@
 """headersHelper for the Gmail MCP server in .mcp.json.
 
 Claude Code runs this on every (re)connect and after a 401/403. It exchanges
-GMAIL_REFRESH_TOKEN (from the environment, else cred.env) for a short-lived access token and prints the Authorization
+GMAIL_REFRESH_TOKEN (environment variables) for a short-lived access token and prints the Authorization
 header as JSON on stdout. The access token is cached on disk (mode 0600) until
 shortly before it expires, so reconnects do not hit Google every time.
 """
@@ -12,9 +12,6 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _credenv  # noqa: E402
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "gmail-mcp-token.json")
@@ -33,10 +30,11 @@ def cached(client_id):
 
 
 def main():
-    env = {k: _credenv.get(k) for k in ("GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN")}
+    env = {k: os.environ.get(k) for k in ("GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN")}
     missing = [k for k, v in env.items() if not v]
     if missing:
-        sys.exit("gmail_headers: missing env var(s): " + ", ".join(missing))
+        sys.exit("gmail_headers: missing env var(s): " + ", ".join(missing)
+                 + ". Run setup.py, then start Claude Code from a shell that has sourced cred.env.")
 
     token = None if os.environ.get("GMAIL_FORCE_REFRESH") else cached(env["GMAIL_CLIENT_ID"])
     if not token:
