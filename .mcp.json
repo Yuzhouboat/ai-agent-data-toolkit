@@ -65,6 +65,11 @@
       "headers": {
         "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
+    },
+    "gmail": {
+      "type": "http",
+      "url": "https://gmailmcp.googleapis.com/mcp/v1",
+      "headersHelper": "python3 scripts/gmail/gmail_headers.py"
     }
   }
 }

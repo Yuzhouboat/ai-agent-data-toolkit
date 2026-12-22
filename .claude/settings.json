@@ -11,7 +11,8 @@
     "github",
     "atlassian",
     "tableau",
-    "cloudflare"
+    "cloudflare",
+    "gmail"
   ],
   "hooks": {
     "Stop": [
