@@ -120,7 +120,7 @@ the agent, trust the project (needed for the Gmail headersHelper), and, for Code
 
 This prompt and the global install prompt follow `main` for the latest published
 configuration. To pin an installation, replace `main` in `BASE` with a release tag such as
-`v2.2.0`, the first release with Cloudflare support (`v2.1.0` added Tableau and global install).
+`v2.3.0`, the first release with Gmail support (`v2.2.0` added Cloudflare, `v2.1.0` added Tableau and global install).
 
 </details>
 
