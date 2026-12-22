@@ -70,6 +70,8 @@ startup_timeout_sec = 120
 url = "https://mcp.cloudflare.com/mcp"
 bearer_token_env_var = "CLOUDFLARE_API_TOKEN"
 
+# Gmail requires user-level helper permissions. See global/codex-gmail.toml.
+
 [shell_environment_policy]
 inherit = "core"
 

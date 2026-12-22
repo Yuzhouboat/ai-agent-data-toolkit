@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""headersHelper for the Gmail MCP server in .mcp.json.
+"""Gmail MCP authorization headers for Claude Code and Codex.
 
-Claude Code runs this on every (re)connect and after a 401/403. It exchanges
+This helper exchanges
 GMAIL_REFRESH_TOKEN (environment variables) for a short-lived access token and prints the Authorization
 header as JSON on stdout. The access token is cached on disk (mode 0600) until
 shortly before it expires, so reconnects do not hit Google every time.
@@ -34,7 +34,7 @@ def main():
     missing = [k for k, v in env.items() if not v]
     if missing:
         sys.exit("gmail_headers: missing env var(s): " + ", ".join(missing)
-                 + ". Export them (see the README's Gmail steps), then start Claude Code from that shell.")
+                 + ". Export them (see the README's Gmail steps), then start your agent from that shell.")
 
     token = None if os.environ.get("GMAIL_FORCE_REFRESH") else cached(env["GMAIL_CLIENT_ID"])
     if not token:
