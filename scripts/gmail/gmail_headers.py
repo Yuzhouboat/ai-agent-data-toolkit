@@ -34,7 +34,7 @@ def main():
     missing = [k for k, v in env.items() if not v]
     if missing:
         sys.exit("gmail_headers: missing env var(s): " + ", ".join(missing)
-                 + ". Run setup.py, then start Claude Code from a shell that has sourced cred.env.")
+                 + ". Export them (see the README's Gmail steps), then start Claude Code from that shell.")
 
     token = None if os.environ.get("GMAIL_FORCE_REFRESH") else cached(env["GMAIL_CLIENT_ID"])
     if not token:
