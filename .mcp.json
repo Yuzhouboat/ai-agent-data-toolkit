@@ -59,6 +59,13 @@
         "Authorization": "Bearer ${CLOUDFLARE_API_TOKEN}"
       }
     },
+    "miro": {
+      "command": "npx",
+      "args": ["-y", "@k-jarzyna/mcp-miro@1.0.11"],
+      "env": {
+        "MIRO_ACCESS_TOKEN": "${MIRO_ACCESS_TOKEN}"
+      }
+    },
     "github": {
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/",

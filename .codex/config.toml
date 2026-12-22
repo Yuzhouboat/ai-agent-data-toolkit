@@ -70,6 +70,12 @@ startup_timeout_sec = 120
 url = "https://mcp.cloudflare.com/mcp"
 bearer_token_env_var = "CLOUDFLARE_API_TOKEN"
 
+[mcp_servers.miro]
+command = "npx"
+args = ["-y", "@k-jarzyna/mcp-miro@1.0.11"]
+env_vars = ["MIRO_ACCESS_TOKEN"]
+startup_timeout_sec = 120
+
 [shell_environment_policy]
 inherit = "core"
 
