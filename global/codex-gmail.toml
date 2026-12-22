@@ -1,5 +1,0 @@
-# Merge into ~/.codex/config.toml after replacing the placeholder with an absolute path.
-[mcp_servers.gmail]
-url = "https://gmailmcp.googleapis.com/mcp/v1"
-http_headers_helper = "<absolute path to gmail_headers.py>"
-http_headers_helper_env_vars = ["GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN"]
