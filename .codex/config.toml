@@ -76,6 +76,23 @@ args = ["-y", "@k-jarzyna/mcp-miro@1.0.11"]
 env_vars = ["MIRO_ACCESS_TOKEN"]
 startup_timeout_sec = 120
 
+[mcp_servers.zyte-cloud]
+command = "sh"
+args = [
+    "-c",
+    'exec uv run --no-project --script "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/zyte/transport.py"',
+]
+env_vars = [
+    "ZYTE_MCP_CLIENT_ID",
+    "ZYTE_MCP_ISSUER",
+    "ZYTE_MCP_REFRESH_TOKEN",
+    "ZYTE_MCP_ACCESS_TOKEN",
+    "ZYTE_MCP_EXPIRES_AT",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_RUNTIME_DIR",
+]
+startup_timeout_sec = 120
+
 [shell_environment_policy]
 inherit = "core"
 
