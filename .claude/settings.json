@@ -12,7 +12,8 @@
     "atlassian",
     "tableau",
     "cloudflare",
-    "miro"
+    "miro",
+    "zyte-cloud"
   ],
   "hooks": {
     "Stop": [

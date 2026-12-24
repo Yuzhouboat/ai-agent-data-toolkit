@@ -72,6 +72,13 @@
       "headers": {
         "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
+    },
+    "zyte-cloud": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec uv run --no-project --script \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/zyte/transport.py\""
+      ]
     }
   }
 }
