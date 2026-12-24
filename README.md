@@ -139,8 +139,8 @@ and, for Codex, trust the project and its Stop hook.
 ````
 
 This prompt and the global install prompt follow `main` for the latest published
-configuration. To pin the first release with Miro support, replace `main`
-in `BASE` with `v2.4.0`. That release excludes Zyte. Use the same revision
+configuration. To pin the first release with Zyte for both clients, replace `main`
+in `BASE` with `v2.6.0`. Use the same revision
 for configuration and scripts. For unpublished changes, use the local checkout
 as `BASE` instead of fetching from GitHub.
 
