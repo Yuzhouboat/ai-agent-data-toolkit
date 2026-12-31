@@ -3,35 +3,36 @@
 # dependencies = ["mcp==1.30.0"]
 # ///
 """Relay Codex stdio messages to Zyte's hosted MCP with per-request OAuth."""
-import json
-from pathlib import Path
 
 import anyio
 import httpx
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.stdio import stdio_server
 
+import headers
+
 URL = "https://mcp.zyte.com/v1/mcp"
-HELPER = Path(__file__).with_name("headers.py")
 
 
 class ZyteAuth(httpx.Auth):
     async def async_auth_flow(self, request):
-        if request.url.host != "mcp.zyte.com" or request.url.scheme != "https":
-            raise ValueError("Unexpected Zyte endpoint")
-        # Use system Python for Secret Service bindings outside uv's environment.
-        result = await anyio.run_process(
-            ["/usr/bin/python3", "-I", str(HELPER)], check=False
-        )
-        if result.returncode:
-            raise RuntimeError("Zyte authorization failed. Check launch variables and keyring.")
-        request.headers["Authorization"] = json.loads(result.stdout)["Authorization"]
+        if request.url != httpx.URL(URL):
+            raise ValueError("Unexpected zyte MCP endpoint")
+        try:
+            token = await anyio.to_thread.run_sync(headers.access_token)
+        except Exception as exc:
+            raise RuntimeError(
+                f"zyte authentication failed ({type(exc).__name__}). "
+                "Check the private credentials or run setup/zyte_login.py."
+            ) from None
+        request.headers["Authorization"] = "Bearer " + token
         yield request
 
 
 async def main():
     async with (
         stdio_server() as (incoming, outgoing),
+        outgoing,
         httpx.AsyncClient(auth=ZyteAuth(), timeout=httpx.Timeout(30, read=300)) as client,
         streamable_http_client(URL, http_client=client) as (responses, requests, _),
         anyio.create_task_group() as tasks,

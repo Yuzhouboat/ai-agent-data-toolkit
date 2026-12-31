@@ -1,16 +1,16 @@
-#!/usr/bin/python3 -I
-"""Codex HTTP headers helper for the hosted Zyte MCP. stdout is confidential."""
-import hashlib
+"""Refresh the Zyte grant against the issuer's verified OAuth endpoint."""
 import json
-import os
-import socket
+from pathlib import Path
 import re
 import sys
 import time
 from urllib import error, parse, request
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+from token_store import TokenStore
+
 AUTH = "https://auth.app.zyte.com"
-PREFIX = "ZYTE_MCP_"
+store = TokenStore("zyte")
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -24,65 +24,12 @@ def fetch(url, data=None):
         return json.load(response)
 
 
-def environment():
-    return {key: os.environ[PREFIX + key] for key in
-            ("CLIENT_ID", "ISSUER", "REFRESH_TOKEN", "ACCESS_TOKEN", "EXPIRES_AT")
-            if os.environ.get(PREFIX + key)}
-
-
-def valid(values):
-    return values.get("ACCESS_TOKEN") and int(values.get("EXPIRES_AT", 0)) > time.time() + 30
-
-
-def access_token(values):
-    if valid(values) or (values.get("ACCESS_TOKEN") and "EXPIRES_AT" not in values):
-        return values["ACCESS_TOKEN"]
-
-    # A child cannot change its parent's environment. Keep rotated grants in
-    # Secret Service, isolated by the initial grant, across helper invocations.
-    import gi
-    gi.require_version("Secret", "1")
-    from gi.repository import Secret
-
-    seed = [values[k] for k in ("ISSUER", "CLIENT_ID", "REFRESH_TOKEN")]
-    grant = hashlib.sha256(json.dumps(seed).encode()).hexdigest()
-    schema = Secret.Schema.new("com.zyte.McpLocalRefresh", Secret.SchemaFlags.NONE,
-                               {"grant": Secret.SchemaAttributeType.STRING})
-    attrs = {"grant": grant}
-    with socket.socket(socket.AF_UNIX) as lock:
-        # Linux abstract sockets have no filesystem path and release on exit.
-        for _ in range(200):
-            try:
-                lock.bind("\0zyte-mcp-" + grant)
-                break
-            except OSError as exc:
-                import errno
-                if exc.errno != errno.EADDRINUSE:
-                    raise
-                time.sleep(0.05)
-        else:
-            raise TimeoutError("Refresh in progress")
-        cached = Secret.password_lookup_sync(schema, attrs, None)
-        if cached:
-            record = json.loads(cached)
-            if valid(record):
-                return record["ACCESS_TOKEN"]
-            values["REFRESH_TOKEN"] = record["REFRESH_TOKEN"]
-        else:
-            store(Secret, schema, attrs, {"REFRESH_TOKEN": values["REFRESH_TOKEN"]})
-        record = refresh(values)
-        store(Secret, schema, attrs, record)
-        return record["ACCESS_TOKEN"]
-
-
-def store(secret, schema, attrs, record):
-    if not secret.password_store_sync(schema, attrs, secret.COLLECTION_DEFAULT,
-                                      "Zyte MCP OAuth rotation", json.dumps(record), None):
-        raise RuntimeError("Keyring unavailable")
+def access_token():
+    return store.access_token(refresh, margin=30)
 
 
 def refresh(values):
-    issuer = values["ISSUER"]
+    issuer = values["issuer"]
     suffix = issuer.removeprefix(AUTH)
     if not re.fullmatch(r"/v1/apps/agentic/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", suffix):
         raise ValueError("Unknown issuer")
@@ -90,19 +37,20 @@ def refresh(values):
     endpoint = meta["token_endpoint"]
     if meta["issuer"] != issuer or endpoint != AUTH + "/oauth2" + suffix + "/token":
         raise ValueError("Unexpected issuer metadata")
-    form = parse.urlencode(dict(grant_type="refresh_token", client_id=values["CLIENT_ID"],
-                                refresh_token=values["REFRESH_TOKEN"])).encode()
+    form = parse.urlencode(dict(grant_type="refresh_token", client_id=values["client_id"],
+                                refresh_token=values["refresh_token"])).encode()
     start = int(time.time())
     result = fetch(endpoint, form)
-    return dict(ACCESS_TOKEN=result["access_token"],
-                EXPIRES_AT=str(start + int(result["expires_in"])),
-                REFRESH_TOKEN=result.get("refresh_token") or values["REFRESH_TOKEN"])
+    return dict(access_token=result["access_token"],
+                expires_at=start + int(result["expires_in"]),
+                refresh_token=result.get("refresh_token") or values["refresh_token"])
 
 
+# Compatibility for already-running transports that still call this file.
 def main():
     if sys.stdout.isatty():
         raise RuntimeError("Do not display authorization headers")
-    token = access_token(environment())
+    token = access_token()
     print(json.dumps({"Authorization": "Bearer " + token}))
 
 
