@@ -20,6 +20,7 @@ CODEX = tomllib.loads((ROOT / ".codex/config.toml").read_text())["mcp_servers"]
 class InstallTests(unittest.TestCase):
     def test_server_names_and_environment(self):
         settings = json.loads((ROOT / ".claude/settings.json").read_text())
+        self.assertNotIn("enableAllProjectMcpServers", settings)
         self.assertCountEqual(settings["enabledMcpjsonServers"], CLAUDE)
         self.assertEqual(CLAUDE.keys(), CODEX.keys())
         example = (ROOT / "cred.env.example").read_text()

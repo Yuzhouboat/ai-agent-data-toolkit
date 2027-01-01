@@ -68,7 +68,7 @@ For an existing project, follow the same layout and merge as follows.
 | Target | Merge rule |
 |---|---|
 | `.mcp.json` | Add missing entries under `mcpServers`. Preserve literal `${VAR}` and `${VAR:-default}` strings. Keep existing definitions on conflict. |
-| `.claude/settings.json` | Add selected names to `enabledMcpjsonServers` without duplicates. Preserve an existing `enableAllProjectMcpServers` value. The full template enables all project servers. For a subset or a project with unrelated servers, use the explicit list and avoid newly enabling all servers. |
+| `.claude/settings.json` | Add only selected server names to `enabledMcpjsonServers` when their definitions match the template. Skip duplicates and conflicts. Never add `enableAllProjectMcpServers`. Preserve any existing value and report it if true. |
 | `.codex/config.toml` | Merge missing `[mcp_servers.<name>]` tables intact. Preserve commands, arguments, `env_vars` and timeouts. The project template sets `shell_environment_policy.inherit` to `core`. Keep an existing policy and report differences. |
 | `scripts/` and `setup/` | Create missing files. Skip identical files. Report differing files before upgrading them together. |
 | `cred.env.example` | Add missing examples only. Preserve existing values. Keep private `cred.env` files untouched. |
@@ -174,6 +174,12 @@ under `~/.codex/` and merge the Stop command from
    read-only connection checks.
 
 ## Upgrade
+
+Older project installs may have `"enableAllProjectMcpServers": true` in
+`.claude/settings.json`. This also approves future project servers. To switch
+to approval by name, review `enabledMcpjsonServers` against `.mcp.json`
+and remove the blanket approval setting. Check local and user settings
+for the same flag if new servers still connect automatically.
 
 Use the same scope and merge rules. Check for local edits before replacing
 any file. For Slack and Zyte, update the shared store, adapters, setup tools

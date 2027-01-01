@@ -78,9 +78,10 @@ Create missing files at the same relative paths. Merge existing files as follows
       ${VAR} and ${VAR:-default} placeholders and all unrelated settings.
 
   .claude/settings.json
-    - Add selected server names to enabledMcpjsonServers without duplicates.
-      Preserve any existing enableAllProjectMcpServers value. Only enable
-      all servers for a full install with no unrelated servers.
+    - Add selected server names to enabledMcpjsonServers only when their
+      definitions match the template. Skip duplicates and conflicts.
+      Never add enableAllProjectMcpServers. Preserve an existing value
+      and flag it if true, since it also approves future project servers.
     - For tracing, add missing env keys and append the Stop hook unless
       its command is already present. Preserve permissions and other hooks.
 
