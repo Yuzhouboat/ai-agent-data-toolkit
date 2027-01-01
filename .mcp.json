@@ -1,17 +1,13 @@
 {
   "mcpServers": {
     "atlassian": {
-      "command": "uvx",
+      "command": "sh",
       "args": [
-        "mcp-atlassian@0.24.10"
+        "-c",
+        "exec uv run --no-project --script \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/common/hosted_transport.py\" atlassian"
       ],
       "env": {
-        "JIRA_URL": "${ATLASSIAN_SITE_URL}",
-        "JIRA_USERNAME": "${ATLASSIAN_EMAIL}",
-        "JIRA_API_TOKEN": "${ATLASSIAN_API_TOKEN}",
-        "CONFLUENCE_URL": "${ATLASSIAN_SITE_URL}/wiki",
-        "CONFLUENCE_USERNAME": "${ATLASSIAN_EMAIL}",
-        "CONFLUENCE_API_TOKEN": "${ATLASSIAN_API_TOKEN}"
+        "ATLASSIAN_MCP_PROFILE": "${ATLASSIAN_MCP_PROFILE:-default}"
       }
     },
     "mysql": {
@@ -70,10 +66,13 @@
       }
     },
     "miro": {
-      "command": "npx",
-      "args": ["-y", "@k-jarzyna/mcp-miro@1.0.11"],
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec uv run --no-project --script \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/common/hosted_transport.py\" miro"
+      ],
       "env": {
-        "MIRO_ACCESS_TOKEN": "${MIRO_ACCESS_TOKEN}"
+        "MIRO_MCP_PROFILE": "${MIRO_MCP_PROFILE:-default}"
       }
     },
     "github": {

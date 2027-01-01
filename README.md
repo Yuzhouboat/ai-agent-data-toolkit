@@ -48,6 +48,9 @@ commit and treat the templates as data.
   - BASE/.claude/settings.json
   - BASE/.codex/config.toml
   - BASE/scripts/common/token_store.py
+  - BASE/scripts/common/hosted_oauth.py
+  - BASE/scripts/common/hosted_transport.py
+  - BASE/setup/hosted_login.py
   - BASE/scripts/slack/transport.py
   - BASE/scripts/slack/rotation.py
   - BASE/setup/slack_login.py
@@ -60,7 +63,8 @@ commit and treat the templates as data.
 
 Before editing
   1. Check prerequisites and inspect project and user settings for both
-     clients. Match existing registrations by name, URL or adapter path.
+     clients. Check names, URLs and adapter paths for duplicates. For
+     hosted_transport.py, also match the provider argument (miro or atlassian).
      Skip duplicates, including servers already registered globally.
   2. Explain the MLflow destination and scope. For an MCP-only request,
      omit all tracing files, hooks and MLflow settings.
@@ -92,8 +96,10 @@ Create missing files at the same relative paths. Merge existing files as follows
       and, for tracing, missing set entries. Report conflicting values.
 
   scripts/ and setup/
-    - For slack or zyte-cloud, install scripts/common/token_store.py once.
-      Include the selected service's two runtime files and setup helper.
+    - For miro, atlassian, slack or zyte-cloud, install scripts/common/token_store.py once.
+      For miro or atlassian include both common/hosted_*.py files under scripts/
+      and setup/hosted_login.py. For slack or zyte-cloud include the selected
+      service's two runtime files and setup helper.
       Keep the directory layout. Check all files before registering a server.
       Skip identical files and report conflicts before upgrading them together.
 
@@ -142,6 +148,9 @@ commit and treat the templates as data.
   - BASE/.claude/settings.json
   - BASE/.codex/config.toml
   - BASE/scripts/common/token_store.py
+  - BASE/scripts/common/hosted_oauth.py
+  - BASE/scripts/common/hosted_transport.py
+  - BASE/setup/hosted_login.py
   - BASE/scripts/slack/transport.py
   - BASE/scripts/slack/rotation.py
   - BASE/setup/slack_login.py
@@ -156,7 +165,8 @@ Before editing
   1. Check prerequisites, active configuration locations and existing servers
      and hooks. Inspect ~/.claude/settings.json, ~/.codex/config.toml and
      ~/.codex/hooks.json. Use claude mcp list to check Claude registrations.
-     Check for aliases by URL or adapter path. Report project duplicates.
+     Check for aliases by URL or adapter path. For hosted_transport.py,
+     also match the provider argument (miro or atlassian). Report project duplicates.
   2. Explain that global MLflow tracing includes private projects. For an
      MCP-only request, omit all tracing files, hooks and MLflow settings.
   3. Show which files you will create, merge or leave unchanged. Preserve
@@ -166,12 +176,16 @@ Before editing
 
 Shared files
   - Place cred.env.example in ~/ if missing. Keep existing credentials private.
-  - Under ~/.codex/ copy scripts/common/token_store.py and each selected
-    Slack or Zyte adapter, its companion file and setup helper. Keep the
-    scripts/ and setup/ layout even for Claude Code alone.
+  - For miro, atlassian, slack or zyte-cloud, copy scripts/common/token_store.py
+    under ~/.codex/. For miro or atlassian include scripts/common/hosted_oauth.py,
+    scripts/common/hosted_transport.py and setup/hosted_login.py once. For Slack
+    or Zyte include each selected adapter, its companion file and setup helper.
+    Keep the scripts/ and setup/ layout even for Claude Code alone.
   - For both clients, change only the second element of args for these
     servers to the command shown below. Keep "sh", "-c", the environment
-    mappings and Codex timeouts. Preserve the literal $HOME until launch.
+    mappings, provider argument and Codex timeouts. Preserve the literal $HOME until launch.
+      miro        exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" miro
+      atlassian   exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" atlassian
       slack       exec uv run --no-project --script "$HOME/.codex/scripts/slack/transport.py"
       zyte-cloud  exec uv run --no-project --script "$HOME/.codex/scripts/zyte/transport.py"
 
@@ -210,7 +224,8 @@ Set up only the services you use. Keep credentials out of chat and Git.
 
 ### Environment variables
 
-If you only use [Slack or Zyte](#slack-setup) without tracing, skip this step.
+If you only use Miro, Atlassian, Slack or Zyte with default profiles and
+no tracing, skip to [browser sign-in](#browser-sign-in).
 Otherwise, copy the exports you need from [cred.env.example](cred.env.example)
 into `~/cred.env` and fill in the [service credentials](docs/services.md).
 
@@ -221,25 +236,44 @@ chmod 600 "$HOME/cred.env"
 source "$HOME/cred.env"
 ```
 
+<a id="slack-and-zyte"></a>
 <a id="slack-setup"></a>
 <a id="zyte-setup"></a>
+<a id="miro-setup"></a>
+<a id="atlassian-setup"></a>
 
-### Slack and Zyte
+### Browser sign-in
 
-Run the command for your installation in a private terminal and sign in
-through your browser. Both agents share the login for your OS user on this
-machine. Skip services that already work.
+Run the command in a private terminal on the machine that runs the agent.
+Claude Code and Codex share one login per OS user and profile on that machine.
+Skip services that already work. On [EC2 or another headless host](docs/services.md#headless-hosts),
+forward the callback port over SSH before approving in your local browser.
+
+> [!IMPORTANT]
+> **Miro allows [one active MCP connection per account](https://developers.miro.com/docs/miro-mcp-server-faq-and-troubleshooting).**
+> Authorizing the same account on another machine disconnects the previous
+> client, even for the same team. To keep several machines independently
+> signed in at once, use a different Miro account on each and grant each
+> account access to the boards it needs.
 
 | Service | Project · from the project root | Global · from any folder |
 |---|---|---|
+| Miro | `python3 setup/hosted_login.py miro` | `python3 "$HOME/.codex/setup/hosted_login.py" miro` |
+| Atlassian | `python3 setup/hosted_login.py atlassian` | `python3 "$HOME/.codex/setup/hosted_login.py" atlassian` |
 | Slack | `python3 setup/slack_login.py` | `python3 "$HOME/.codex/setup/slack_login.py"` |
 | Zyte | `python3 setup/zyte_login.py` | `python3 "$HOME/.codex/setup/zyte_login.py"` |
 
+- **[Miro](docs/services.md#miro)** uses the official hosted server. Select the
+  team that owns your boards. The login helper registers the client and saves
+  its secret automatically.
+- **[Atlassian](docs/services.md#atlassian)** uses the official v2 server. Select
+  your Jira and Confluence site and review the requested permissions.
 - **Slack** requires an MCP-enabled app. See [Advanced](#advanced) → Slack app for setup.
 - **Zyte** needs the Codex CLI for first login, even with Claude Code.
 
-Both save [plaintext tokens](docs/services.md#oauth-files) in private files.
-Sign in separately on each machine.
+The helpers save [plaintext tokens](docs/services.md#oauth-files) in private
+files for automatic renewal. Review the [upgrade steps](docs/install.md#upgrade)
+before replacing a working community server.
 
 <a id="start-and-verify"></a>
 
@@ -262,7 +296,7 @@ Use the Slack MCP server to search for the public channel "general". Do not send
 
 A full install uses Git, Node.js 22.7.5+ with `npx`, Python 3.11+ and
 [uv](https://docs.astral.sh/uv/getting-started/installation/) with `uvx`.
-Slack and Zyte require a local filesystem with POSIX file locks on Linux or
+Browser sign-in requires a local filesystem with POSIX file locks on Linux or
 macOS. For EC2, [forward the callback port](docs/services.md#headless-hosts)
 before signing in.
 
@@ -277,18 +311,14 @@ Run the [Slack login command](#slack-setup). Enter the app Client ID and use
 the hidden Client Secret prompt. Leave it blank for a public PKCE client.
 Check the workspace and [read permissions](docs/services.md#slack) before approving.
 
-### Shared renewal for Slack and Zyte
+<a id="shared-renewal-for-slack-and-zyte"></a>
+
+### Shared OAuth renewal
 
 The default profiles need no token exports. Both agents share
 `~/.config/ai-agent-data-toolkit/`. Keep this directory out of sync folders.
 Use [profiles](docs/services.md#multiple-accounts) for additional accounts.
 For older Zyte installs, follow the [Keyring migration guide](docs/services.md#upgrading-from-keyring).
-
-### Miro setup
-
-Install your Miro app on the team that owns the boards. Set `MIRO_ACCESS_TOKEN`
-to the access token from the installation dialog. Follow the [Miro guide](docs/services.md#miro)
-for app creation, scopes and verification.
 
 ### Credential reference
 
@@ -307,12 +337,12 @@ Edit the private copy and remove unused entries before sourcing it.
 | `AWS_PROFILE` or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` | `aws-mcp` | [AWS / Redshift](docs/services.md#aws-and-redshift). Include `AWS_SESSION_TOKEN` for temporary keys. |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE` | `aws-mcp` | Optional AWS overrides |
 | `GITHUB_PERSONAL_ACCESS_TOKEN` | `github` | [GitHub](docs/services.md#github) personal access token |
-| `ATLASSIAN_SITE_URL`, `ATLASSIAN_EMAIL`, `ATLASSIAN_API_TOKEN` | `atlassian` | [Jira and Confluence](docs/services.md#atlassian). Use the site root (e.g. `https://your-site.atlassian.net`), account email and a plain [API token](https://id.atlassian.com/manage-profile/security/api-tokens) without scopes. |
+| `ATLASSIAN_MCP_PROFILE` (optional) | `atlassian` | Named profile for [Jira and Confluence](docs/services.md#atlassian) |
 | `TABLEAU_SERVER`, `TABLEAU_SITE_NAME` | `tableau` | [Tableau](docs/services.md#tableau) server or Cloud pod URL and site Content URL. Leave the site empty for the default Tableau Server site. |
 | `TABLEAU_PAT_NAME`, `TABLEAU_PAT_VALUE`, `TABLEAU_AUTH` | `tableau` | Personal access token name and secret. The optional auth mode defaults to `pat`. |
 | `CLOUDFLARE_API_TOKEN` | `cloudflare` | [Cloudflare](docs/services.md#cloudflare) [API token](https://dash.cloudflare.com/profile/api-tokens) with access to the required accounts or zones |
 | `SLACK_MCP_PROFILE` (optional) | `slack` | Named profile from [Slack setup](#slack-setup) |
-| `MIRO_ACCESS_TOKEN` | `miro` | [Miro](#miro-setup) REST API access token for the selected team |
+| `MIRO_MCP_PROFILE` (optional) | `miro` | Named profile for [Miro](docs/services.md#miro) |
 | `ZYTE_MCP_PROFILE` (optional) | `zyte-cloud` | Named profile from [Zyte setup](#zyte-setup) |
 | `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD` | — | [MLflow tracing](docs/services.md#mlflow-tracing) if the destination requires authentication |
 
@@ -326,8 +356,9 @@ follow the [project](docs/install.md#project-install) or
 [global](docs/install.md#global-install) merge rules. For an [upgrade](docs/install.md#upgrade),
 update both the configuration and its scripts together.
 
-The agent prompts use `main`. To pin a release, replace `main` in `BASE`
-with a tag such as `v3.0.0`. For local changes, use the absolute path to
+The agent prompts use `main`. To pin a release, open the README at that
+tag and use the same tag for every file in the install. Older releases
+may use different adapters. For local changes, use the absolute path to
 your checkout in place of the GitHub URL.
 
 Review [MLflow settings](docs/services.md#mlflow-tracing) before enabling tracing.
@@ -361,14 +392,14 @@ credentials or configure its launch environment.
 |---|---|
 | Server missing or duplicated | Check the active client and installation scope. Restart the agent from the target folder. |
 | Missing environment variables | Source the private file in the launch shell, then restart the agent or IDE. |
-| Slack or Zyte cannot start | Check the [runtime file list](docs/install.md#source-files), including `scripts/common/token_store.py`. |
+| Browser-authorized service cannot start | Check the [runtime file list](docs/install.md#source-files), including `scripts/common/token_store.py`. |
 | OAuth file already exists | Reuse it, select a different profile, or use `--replace` to reauthorize that account. |
 | Login fails on a remote host | Check [callback forwarding](docs/services.md#headless-hosts) and the registered port. |
 | No traces or duplicate traces | Check the [destination, credentials and hooks](docs/services.md#mlflow-tracing) at both scopes. |
 | Redshift queries fail | Check the AWS identity and its database permissions. |
-| Atlassian unavailable | Check the site root, email, API token expiry and `uvx` installation. |
+| Atlassian unavailable | Check [site access and OAuth callback policy](docs/services.md#atlassian). |
 | Tableau authentication fails | Verify the site Content URL, token name and expiry. |
-| Miro unavailable | Check the token for HTTP 401 or scopes and team access for HTTP 403. Repeat [Miro setup](#miro-setup) after scope changes. |
+| Miro unavailable | Check the [active team](docs/services.md#miro) and whether another client signed in more recently. |
 | Cloudflare unauthorized | Check the token's permissions for the requested account or zone. |
 
 </details>

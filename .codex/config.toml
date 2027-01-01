@@ -42,13 +42,9 @@ bearer_token_env_var = "GITHUB_PERSONAL_ACCESS_TOKEN"
 command = "sh"
 args = [
     "-c",
-    'export JIRA_URL="$ATLASSIAN_SITE_URL" JIRA_USERNAME="$ATLASSIAN_EMAIL" JIRA_API_TOKEN="$ATLASSIAN_API_TOKEN" CONFLUENCE_URL="$ATLASSIAN_SITE_URL/wiki" CONFLUENCE_USERNAME="$ATLASSIAN_EMAIL" CONFLUENCE_API_TOKEN="$ATLASSIAN_API_TOKEN"; exec uvx mcp-atlassian@0.24.10',
+    'exec uv run --no-project --script "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/common/hosted_transport.py" atlassian',
 ]
-env_vars = [
-    "ATLASSIAN_SITE_URL",
-    "ATLASSIAN_EMAIL",
-    "ATLASSIAN_API_TOKEN",
-]
+env_vars = ["ATLASSIAN_MCP_PROFILE"]
 startup_timeout_sec = 120
 
 [mcp_servers.tableau]
@@ -80,9 +76,12 @@ env_vars = ["SLACK_MCP_PROFILE"]
 startup_timeout_sec = 120
 
 [mcp_servers.miro]
-command = "npx"
-args = ["-y", "@k-jarzyna/mcp-miro@1.0.11"]
-env_vars = ["MIRO_ACCESS_TOKEN"]
+command = "sh"
+args = [
+    "-c",
+    'exec uv run --no-project --script "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/common/hosted_transport.py" miro',
+]
+env_vars = ["MIRO_MCP_PROFILE"]
 startup_timeout_sec = 120
 
 [mcp_servers.zyte-cloud]

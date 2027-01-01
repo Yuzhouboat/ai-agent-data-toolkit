@@ -1,4 +1,4 @@
-"""Offline checks of both providers' shared on-disk credential store."""
+"""Offline checks of the shared on-disk credential store."""
 from concurrent.futures import ProcessPoolExecutor
 import json
 import multiprocessing
@@ -70,6 +70,21 @@ class StoreTests(unittest.TestCase):
         self.assertNotEqual(self.path, other.path)
         with self.assertRaises(FileExistsError):
             self.store.save(GRANT)
+
+    def test_hosted_profiles_are_bound_to_one_service(self):
+        miro = TokenStore("miro", "work")
+        atlassian = TokenStore("atlassian", "work")
+        self.assertNotEqual(miro.path, atlassian.path)
+        with self.assertRaisesRegex(ValueError, "client_secret"):
+            miro.save(GRANT)
+        with self.assertRaisesRegex(RuntimeError, "hosted_login.py miro"):
+            miro.access_token(None, 60)
+        miro.save(dict(GRANT, client_secret="local"))
+        miro.path.rename(atlassian.path)
+        refresh = Mock()
+        with self.assertRaisesRegex(ValueError, "provider"):
+            atlassian.access_token(refresh, 60)
+        refresh.assert_not_called()
 
     def test_failed_renewal_and_replace_preserve_file(self):
         before = self.path.read_bytes()

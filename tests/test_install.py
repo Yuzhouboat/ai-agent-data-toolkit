@@ -46,25 +46,42 @@ class InstallTests(unittest.TestCase):
                     for root in (home / "project", home / ".codex"):
                         (root / rel).parent.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(ROOT / rel, root / rel)
-            commands = re.findall(r'`(python3 [^`\n]*_login\.py"?)`', README)
-            self.assertEqual(len(set(commands)), 4)
+            commands = re.findall(r'`(python3 [^`\n]*_login\.py"?(?: (?:miro|atlassian))?)`', README)
+            self.assertEqual(len(set(commands)), 8)
             for command in commands:
                 with self.subTest(command=command):
-                    _, script = shlex.split(command)
-                    subprocess.run([sys.executable, script.replace("$HOME", str(home)), "--help"],
+                    _, script, *args = shlex.split(command)
+                    subprocess.run([sys.executable, script.replace("$HOME", str(home)), *args, "--help"],
                                    cwd=home / "project", env={"HOME": str(home)}, check=True,
                                    capture_output=True, timeout=10)
+            for rel in paths:
+                if rel.startswith(("scripts/", "setup/")):
+                    self.assertEqual(README.count("BASE/" + rel + "\n"), 2, rel)
+
+    def test_official_server_templates(self):
+        for name in ("miro", "atlassian"):
+            with self.subTest(server=name):
+                profile = name.upper() + "_MCP_PROFILE"
+                self.assertEqual(CLAUDE[name]["env"], {profile: "${" + profile + ":-default}"})
+                self.assertEqual(CODEX[name]["env_vars"], [profile])
+                self.assertEqual(CODEX[name]["startup_timeout_sec"], 120)
+                for entry in (CLAUDE[name], CODEX[name]):
+                    self.assertEqual(entry["command"], "sh")
+                    self.assertEqual(entry["args"][0], "-c")
+                    self.assertTrue(entry["args"][1].endswith(f'/scripts/common/hosted_transport.py" {name}'))
+                    self.assertNotIn("mcp-" + name, str(entry))
 
     def test_global_server_examples(self):
-        rows = re.findall(r"^\| `(slack|zyte-cloud)` \| `([^`]+)` \| `([^`]+)` \|$",
+        rows = re.findall(r"^\| `([\w-]+)` \| `([^`]+)` \| `([^`]+)` \|$",
                           INSTALL, re.M)
-        self.assertCountEqual([row[0] for row in rows], ["slack", "zyte-cloud"])
+        self.assertCountEqual([row[0] for row in rows], ["miro", "atlassian", "slack", "zyte-cloud"])
         for server, json_args, toml_args in rows:
             args = json.loads(json_args)
             self.assertEqual(args, tomllib.loads("args = " + toml_args)["args"])
             self.assertEqual(CLAUDE[server]["args"], CODEX[server]["args"])
-            script = CLAUDE[server]["args"][1].split("/scripts/")[-1].rstrip('"')
-            self.assertEqual(args, ["-c", f'exec uv run --no-project --script "$HOME/.codex/scripts/{script}"'])
+            script = CLAUDE[server]["args"][1].split("/scripts/")[-1]
+            self.assertEqual(args, ["-c", f'exec uv run --no-project --script "$HOME/.codex/scripts/{script}'])
+            self.assertIn(args[1], README)
             if server == "slack":
                 command = next(line for line in INSTALL.splitlines() if line.startswith("claude mcp add-json"))
                 self.assertEqual(json.loads(shlex.split(command)[-1]), dict(CLAUDE[server], args=args))

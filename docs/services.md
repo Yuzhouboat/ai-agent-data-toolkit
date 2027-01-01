@@ -36,12 +36,21 @@ the token's repository access and any organization approval requirements.
 
 ## Atlassian
 
-Set `ATLASSIAN_SITE_URL` to the site root, such as `https://your-site.atlassian.net`.
-Set `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN` for the same account. These
-templates use the plain [Atlassian API token](https://id.atlassian.com/manage-profile/security/api-tokens)
-flow with [mcp-atlassian](https://github.com/sooperset/mcp-atlassian)
-`0.24.10` via `uvx`. The adapter configuration adds `/wiki` for Confluence.
-Ask it to read a known Jira issue or Confluence page.
+Use [browser sign-in](../README.md#browser-sign-in) for the
+[official Atlassian MCP v2 server](https://support.atlassian.com/atlassian-ai-gateway/docs/how-to-upgrade-from-atlassian-mcp-v1-to-atlassian-mcp-v2/)
+at `https://mcp.atlassian.com/v2/mcp`. Choose your work account and the site
+that contains the Jira projects and Confluence spaces you need. The helper
+requests account information, offline access, and read, search and write
+scopes for Jira and Confluence. Check the consent screen before approving.
+
+Ask the agent to list accessible sites with `getAccessibleAtlassianResources`
+and read a known issue or page on the intended site. A successful handshake
+alone does not establish access. The [v2 tools](https://support.atlassian.com/atlassian-ai-gateway/docs/supported-tools/)
+include `discover` and `executeRead` for operations outside the primary list.
+If sign-in is blocked, check the organization's [OAuth redirect policy](https://support.atlassian.com/rovo/kb/fix-oauth-consent-block-for-atlassian-rovo-mcp-server-in-atlassian-cloud/)
+for the loopback address shown by the helper. If sign-in succeeds but a
+read fails, check site permissions and the organization's IP allowlist.
+The adapter needs no site URL, account email or API token in `cred.env`.
 
 ## Tableau
 
@@ -69,22 +78,22 @@ Ask for a known zone or account covered by the token.
 
 ## Miro
 
-The toolkit runs [mcp-miro](https://github.com/k-jarzyna/mcp-miro) locally
-with `npx -y @k-jarzyna/mcp-miro@1.0.11`. It expects a Miro REST API access
-token. The [hosted Miro MCP server](https://developers.miro.com/docs/miro-mcp-server-frequently-asked-questions)
-uses a separate sign-in flow.
+Use [browser sign-in](../README.md#browser-sign-in) for the
+[official Miro MCP server](https://developers.miro.com/docs/connecting-to-miro-mcp)
+at `https://mcp.miro.com/`. The helper requests `boards:read` and `boards:write`.
+Review the permissions and choose the team that owns your boards. There is
+no developer app to create or REST API token to export.
 
-1. Open [Your apps](https://miro.com/app/settings/user-profile/apps). If you
-   cannot create an app, check **Developer Hub → Your apps** and your access
-   to a [Developer team](https://developers.miro.com/docs/the-developer-team).
-2. Select an existing app or [create one](https://developers.miro.com/docs/manually-create-an-app).
-   Enable `boards:read` and add `boards:write` only for editing.
-3. Choose **Install app and get OAuth token** and select the team that owns
-   the boards. Set `MIRO_ACCESS_TOKEN` to the installation's access token.
-4. Restart the agent and ask it to run `list-boards`. An empty result can mean
-   the selected team has no accessible boards. For HTTP 401, check token
-   validity. For HTTP 403, check scopes and team access. Repeat installation
-   after changing scopes.
+Verify [board access](https://developers.miro.com/docs/miro-mcp-tools) by
+searching for a known board title with `content_search` and reading its
+overview with `canvas_search`. If `space_list` returns `Access forbidden`,
+check [Spaces availability and permissions](https://help.miro.com/hc/en-us/articles/21040490154898-Spaces)
+separately. Board search and reading can still work.
+
+Miro [keeps one active MCP connection](https://developers.miro.com/docs/miro-mcp-server-faq-and-troubleshooting).
+Signing in to a different team or client can disconnect the previous one,
+even across machines or local profiles. Reuse the shared login for both
+clients. On Enterprise plans, an admin may need to enable MCP for the team.
 
 ## Slack
 
@@ -136,7 +145,34 @@ Expect `drwx------` for the directory and `-rw-------` for the files.
 Use a local home directory. The store rejects symlinks and hard-linked
 credentials. Keep lock files in place while agents are running. The adapters
 check for changes between requests and replace the JSON atomically when
-renewing. Slack renews within five minutes of expiry and Zyte within 30 seconds.
+renewing. On a request, Slack renews within five minutes of expiry, Atlassian
+within one minute and Zyte within 30 seconds. Miro renews on the first
+request at or after expiry. An early Miro refresh can rotate the refresh
+token while leaving the original expiry in place.
+
+Miro and Atlassian use dynamic client registration and a browser authorization
+code with PKCE. The helper listens on an ephemeral `127.0.0.1` port for up to
+ten minutes and checks the callback state. The relay forwards confirmation
+requests to the client and reports HTTP failures without replaying the operation.
+
+### Miro and Atlassian grant fields
+
+Both agents use the same file for each service and profile. Default profiles
+need no entries in `cred.env`. Keep the JSON files private.
+
+| Field | `miro.json` | `atlassian.json` |
+|---|---|---|
+| `provider` | `miro` | `atlassian` |
+| `client_id` | Registered client ID | Registered client ID |
+| `client_secret` | Required for token exchange and renewal | Omitted for this public client |
+| `access_token` | Bearer token for Miro MCP | Bearer token for Atlassian MCP v2 |
+| `refresh_token` | Latest Miro refresh token | Latest Atlassian refresh token |
+| `expires_at` | Access token expiry in Unix seconds | Access token expiry in Unix seconds |
+
+The store calculates `expires_at` from the provider's `expires_in` response.
+It treats token strings as opaque and saves a replacement refresh token
+when the provider issues one. Each `.lock` file stays empty and coordinates
+concurrent renewals. A revoked or expired refresh grant requires a new sign-in.
 
 ### Multiple accounts
 
@@ -149,8 +185,10 @@ python3 setup/slack_login.py --profile work
 export SLACK_MCP_PROFILE=work
 ```
 
-This selects `slack-work.json`. For Zyte, use `setup/zyte_login.py --profile work`
-and `ZYTE_MCP_PROFILE=work`. For global installs use the login scripts in
+This selects `slack-work.json`. Use `--profile work` with the corresponding
+[login command](../README.md#browser-sign-in) and set `MIRO_MCP_PROFILE`,
+`ATLASSIAN_MCP_PROFILE` or `ZYTE_MCP_PROFILE` to `work` for the other services.
+For global installs use the login scripts in
 `~/.codex/setup/`. Profile names accept 1–64 ASCII letters, digits, underscores
 or hyphens. If a grant expired or was revoked, use the same login command with
 `--replace`. Replacing a profile affects every agent using it.
@@ -167,9 +205,10 @@ ssh -L 127.0.0.1:3118:127.0.0.1:3118 user@host
 
 Run the Slack helper in the remote shell. If a browser cannot open there,
 use the printed authorization URL in your local browser. Keep the URL private.
-For Zyte, use the callback port in the Codex login flow. If it is assigned
-dynamically, set up the matching forward in a second terminal before approving.
-Log in separately on each machine, including EC2 instances.
+For Miro or Atlassian, use the port shown by the helper. For Zyte, use the
+callback port in the Codex login flow. When assigned dynamically, set up
+the matching forward in a second terminal before approving. For Miro, keep
+the [single active connection](#miro) limitation in mind.
 
 ### Upgrading from Keyring
 

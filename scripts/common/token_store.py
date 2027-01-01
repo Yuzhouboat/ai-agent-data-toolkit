@@ -24,7 +24,7 @@ def _version(info):
 
 class TokenStore:
     def __init__(self, provider, profile=None):
-        if provider not in ("slack", "zyte"):
+        if provider not in ("slack", "zyte", "miro", "atlassian"):
             raise ValueError("Unknown OAuth provider")
         profile = profile or os.getenv(f"{provider.upper()}_MCP_PROFILE") or "default"
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
@@ -61,6 +61,8 @@ class TokenStore:
         fields = ["client_id", "refresh_token"]
         if self.provider == "zyte":
             fields.append("issuer")
+        if self.provider == "miro":
+            fields.append("client_secret")
         if "access_token" in record:
             fields.append("access_token")
             if type(record.get("expires_at")) is not int or record["expires_at"] < 0:
@@ -74,7 +76,9 @@ class TokenStore:
         try:
             fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
-            raise RuntimeError(f"Run setup/{self.provider}_login.py for this profile") from None
+            helper = (f"hosted_login.py {self.provider}" if self.provider in ("miro", "atlassian")
+                      else f"{self.provider}_login.py")
+            raise RuntimeError(f"Run setup/{helper} for this profile") from None
         with os.fdopen(fd, "rb") as src:
             version = _version(_private_file(fd))
             record = json.load(src)
