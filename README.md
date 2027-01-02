@@ -1,8 +1,9 @@
 # ai-agent-data-toolkit
 
 Connect **Claude Code** and **Codex** to MySQL, AWS / Redshift, GitHub,
-Atlassian, Tableau, Cloudflare, Slack, [Gmail](docs/services.md#gmail) (reading and optional sending),
-Miro and Zyte / Scrapy Cloud.
+Atlassian, Tableau, Cloudflare, Slack, [Gmail](docs/services.md#gmail) (reading, with optional
+labeling and sending), [Exchange](docs/services.md#exchange) and other IMAP mailboxes, Miro
+and Zyte / Scrapy Cloud.
 
 <a id="choose-one-scope"></a>
 
@@ -13,7 +14,8 @@ you want, such as “Only install Slack and Zyte.”
 
 Gmail uses the community `workspace-mcp` server and your own Google Cloud
 Desktop app. Review the [Google access requirements](docs/services.md#gmail)
-before connecting a mailbox.
+before connecting a mailbox. Exchange uses the community `mcp-email-server`
+and your mailbox password.
 
 > [!WARNING]
 > The default install can send prompts and replies to [MLflow](docs/services.md#mlflow-tracing)
@@ -72,6 +74,7 @@ Before editing
      clients. Check names, URLs and adapter paths for duplicates. For
      hosted_transport.py, also match the provider argument (miro or atlassian).
      For Gmail, check existing workspace-mcp commands for Gmail access.
+     For Exchange, check existing mcp-email-server commands.
      Skip duplicates, including servers already registered globally.
   2. Explain the MLflow destination and scope. For an MCP-only request,
      omit all tracing files, hooks and MLflow settings.
@@ -177,7 +180,8 @@ Before editing
      ~/.codex/hooks.json. Use claude mcp list to check Claude registrations.
      Check for aliases by URL or adapter path. For hosted_transport.py,
      also match the provider argument (miro or atlassian). For Gmail, check existing
-     workspace-mcp commands for Gmail access. Report project duplicates.
+     workspace-mcp commands for Gmail access, and for Exchange existing
+     mcp-email-server commands. Report project duplicates.
   2. Explain that global MLflow tracing includes private projects. For an
      MCP-only request, omit all tracing files, hooks and MLflow settings.
   3. Show which files you will create, merge or leave unchanged. Preserve
@@ -196,6 +200,7 @@ Shared files
   - For both clients, change only the second element of args for these
     servers to the command shown below. Keep "sh", "-c", the environment
     mappings, provider argument and Codex timeouts. Preserve the literal $HOME until launch.
+    Every other server keeps its template args, including exchange.
       miro        exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" miro
       atlassian   exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" atlassian
       gmail       exec uvx --from workspace-mcp==2.12.0 python -I "$HOME/.codex/scripts/gmail/transport.py"
@@ -285,8 +290,9 @@ forward the callback port over SSH before approving in your local browser.
   your Jira and Confluence site and review the requested permissions.
 - **[Gmail](docs/services.md#gmail)** needs the Gmail API enabled. Enter the path
   to your Google Desktop app JSON file. The command above requests read-only
-  access. To send mail too, add `--allow-send`. To upgrade an existing profile,
-  add `--replace --allow-send` and restart both clients. See
+  access. To label and archive mail, add `--allow-organize`. To send mail, add
+  `--allow-send`. To change an existing profile, repeat the command with
+  `--replace` and every option you want, then restart both clients. See
   [Gmail permissions and tokens](docs/services.md#gmail-permissions-and-tokens).
 - **Slack** requires an MCP-enabled app. See [Advanced](#advanced) → Slack app for setup.
 - **Zyte** needs the Codex CLI for first login, even with Claude Code.
@@ -363,6 +369,7 @@ Edit the private copy and remove unused entries before sourcing it.
 | `CLOUDFLARE_API_TOKEN` | `cloudflare` | [Cloudflare](docs/services.md#cloudflare) [API token](https://dash.cloudflare.com/profile/api-tokens) with access to the required accounts or zones |
 | `SLACK_MCP_PROFILE` (optional) | `slack` | Named profile from [Slack setup](#slack-setup) |
 | `GMAIL_MCP_PROFILE` (optional) | `gmail` | Named [Gmail profile](docs/services.md#gmail-permissions-and-tokens) with its own account and permissions |
+| `MAILBOX_EXCHANGE_SERVER`, `MAILBOX_EXCHANGE_USERNAME`, `MAILBOX_EXCHANGE_PASSWORD` | `exchange` | [Exchange](docs/services.md#exchange) or another IMAP mailbox: host name, login address and password |
 | `MIRO_MCP_PROFILE` (optional) | `miro` | Named profile for [Miro](docs/services.md#miro) |
 | `ZYTE_MCP_PROFILE` (optional) | `zyte-cloud` | Named profile from [Zyte setup](#zyte-setup) |
 | `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD` | — | [MLflow tracing](docs/services.md#mlflow-tracing) if the destination requires authentication |
@@ -397,6 +404,7 @@ Run the [tests](tests/) from the toolkit checkout without service credentials.
 ```sh
 uv run --no-project --with mcp==1.30.0 python -m unittest discover -s tests
 uvx --from workspace-mcp==2.12.0 python -I tests/gmail_stdio.py
+uv run --no-project --with mcp==1.30.0 python tests/exchange_stdio.py
 ```
 
 </details>
@@ -421,6 +429,7 @@ credentials or configure its launch environment.
 | Redshift queries fail | Check the AWS identity and its database permissions. |
 | Atlassian unavailable | Check [site access and OAuth callback policy](docs/services.md#atlassian). |
 | Gmail profile unavailable | Complete [Gmail sign-in](docs/services.md#gmail), check the selected profile and restart the client. |
+| Exchange login fails | Check that the server offers [IMAP on port 993](docs/services.md#exchange) and that `MAILBOX_EXCHANGE_SERVER` is only a host name. |
 | Tableau authentication fails | Verify the site Content URL, token name and expiry. |
 | Miro unavailable | Check the [active team](docs/services.md#miro) and whether another client signed in more recently. |
 | Cloudflare unauthorized | Check the token's permissions for the requested account or zone. |

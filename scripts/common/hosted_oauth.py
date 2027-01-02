@@ -13,7 +13,11 @@ TOKEN_URLS = {
     "gmail": "https://oauth2.googleapis.com/token",
 }
 GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_ORGANIZE_SCOPE = (GMAIL_SCOPE + " https://www.googleapis.com/auth/gmail.labels"
+                        " https://www.googleapis.com/auth/gmail.modify")
 GMAIL_READ_SEND_SCOPE = GMAIL_SCOPE + " https://www.googleapis.com/auth/gmail.send"
+GMAIL_ORGANIZE_SEND_SCOPE = GMAIL_ORGANIZE_SCOPE + " https://www.googleapis.com/auth/gmail.send"
+GMAIL_SCOPES = (GMAIL_SCOPE, GMAIL_ORGANIZE_SCOPE, GMAIL_READ_SEND_SCOPE, GMAIL_ORGANIZE_SEND_SCOPE)
 GMAIL_PROFILE = "https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress"
 
 
@@ -64,7 +68,7 @@ def exchange(grant, **params):
     if provider == "gmail":
         # A refresh response may omit an unchanged scope. A new login must prove it.
         expected = grant["scope"]
-        if expected not in (GMAIL_SCOPE, GMAIL_READ_SEND_SCOPE):
+        if expected not in GMAIL_SCOPES:
             raise ValueError("Unsupported Gmail permissions")
         actual = data.get("scope", expected if params["grant_type"] == "refresh_token" else None)
         if not isinstance(actual, str) or set(actual.split()) != set(expected.split()):

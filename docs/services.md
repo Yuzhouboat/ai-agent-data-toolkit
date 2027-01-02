@@ -125,10 +125,10 @@ a rotating user grant that can renew without a client secret.
 Both clients run the community [Google Workspace MCP](https://github.com/taylorwilsdon/google_workspace_mcp)
 server locally over stdio, pinned to [`workspace-mcp==2.12.0`](https://pypi.org/project/workspace-mcp/2.12.0/).
 The `gmail` entry enables seven read-only tools for search, individual and
-batch message and thread reads, attachments and labels. Opting into sending
-adds only `send_gmail_message`. Neither mode exposes tools to manage drafts,
-modify existing mail, change labels or delete messages. Other Workspace
-services stay disabled.
+batch message and thread reads, attachments and labels. Opting into organizing
+adds three label tools, which can also archive mail. Opting into sending adds
+only `send_gmail_message`. No mode exposes tools to manage drafts. Other
+Workspace services stay disabled.
 
 > [!IMPORTANT]
 > This server calls the Gmail REST API directly. Starting **February 1, 2027**,
@@ -149,8 +149,9 @@ services stay disabled.
    private directory. The helper reads the `installed` client ID and secret.
 3. Run the [Gmail login command](../README.md#gmail-setup) in a private
    terminal. Enter the path to the downloaded JSON when prompted, or supply
-   `--client-file "/path/to/client_secret.json"`. For sending, add
-   `--allow-send`. Select the intended account and check the
+   `--client-file "/path/to/client_secret.json"`. For labeling and archiving,
+   add `--allow-organize`. For sending, add `--allow-send`. Select the
+   intended account and check the
    [requested scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
    against the table below.
    The helper uses [PKCE and a loopback callback](https://developers.google.com/identity/protocols/oauth2/native-app)
@@ -166,20 +167,28 @@ services stay disabled.
 | Login option | Google scopes | Community server permissions |
 |---|---|---|
 | Default | `gmail.readonly` | `gmail:readonly` |
+| `--allow-organize` | `gmail.readonly`, `gmail.labels` and `gmail.modify` | `gmail:readonly+organize` |
 | `--allow-send` | `gmail.readonly` and `gmail.send` | `gmail:readonly+send` |
+| Both options | All four scopes | `gmail:readonly+organize+send` |
 
-Sending allows the agent to email other people as you. The combined
-`readonly+send` setting skips the community server's intermediate levels
-for organizing mail and managing drafts. The login helper rejects missing
-or additional scopes before replacing a working profile.
+Organizing adds `manage_gmail_label`, `modify_gmail_message_labels` and
+`batch_modify_gmail_message_labels`. Google has no narrower scope for labeling
+messages than `gmail.modify`, which also covers sending and Trash. The server
+keeps its send and draft tools off unless you allow sending. The label tools
+can still move a message to Trash or Spam by adding that label.
 
-To add sending to an existing project profile, run this from the project root.
+Sending allows the agent to email other people as you. The combined settings
+skip the community server's level for managing drafts. The login helper
+rejects missing or additional scopes before replacing a working profile.
+
+To change the permissions of an existing project profile, run the login again
+from the project root with every option you want. This one adds labeling.
 
 ```sh
-python3 setup/hosted_login.py gmail --replace --allow-send
+python3 setup/hosted_login.py gmail --replace --allow-organize
 ```
 
-To return to read-only access, run the same command without `--allow-send`.
+To return to read-only access, run the same command without either option.
 Restart the clients after changing accounts or permissions. When using a named
 profile, include `--profile work` at login and set `GMAIL_MCP_PROFILE=work`
 before starting either client. Each client using that profile gets its permissions.
@@ -205,6 +214,34 @@ Use a dedicated Desktop client if an existing grant has broader permissions.
 To replace a revoked or expired refresh token, repeat the login command with
 `--replace` and the desired permissions. Other Gmail connectors have
 independent credentials and permissions.
+
+## Exchange
+
+Both clients run the community [MCP Email Server](https://github.com/Wh1isper/mcp-email-server)
+locally over stdio, pinned to [`mcp-email-server==1.25.0`](https://pypi.org/project/mcp-email-server/1.25.0/).
+It works with Exchange and with any other mailbox that offers IMAP over TLS on
+port 993 and accepts a password. It cannot connect directly to Microsoft 365,
+which [requires OAuth2 for IMAP](https://mcp-email-server.wh1isper.top/providers/#outlook-microsoft-365).
+
+Set `MAILBOX_EXCHANGE_SERVER` to the host name without `https://`,
+`MAILBOX_EXCHANGE_USERNAME` to the address you sign in with and
+`MAILBOX_EXCHANGE_PASSWORD` to its password.
+
+| Template setting | Effect |
+|---|---|
+| `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` is `draft,organize` | The agent can save drafts, move messages, create folders and change flags. The server refuses to send or delete. Without this setting it allows everything. |
+| No SMTP host | The server has nowhere to send mail through. |
+| Attachment content and download are on | The agent can read attachments and save them to local files. |
+
+Moving mail includes moving it to the folder for deleted items. To make the
+mailbox read-only, set `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` to an empty string
+in both clients.
+
+The server caches message headers in `~/.config/mcp-email-server/db.sqlite3`,
+readable only by you. Deleting the file while no agent is running is safe.
+Ask the agent to use `exchange` and call `list_mailboxes` to check access
+without reading a message. Review [MLflow tracing](#mlflow-tracing) before
+asking for email content.
 
 ## Zyte
 

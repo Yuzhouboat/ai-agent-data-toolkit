@@ -1,4 +1,4 @@
-"""Start Workspace MCP for one Gmail profile, with optional sending."""
+"""Start Workspace MCP for one Gmail profile, with optional labeling and sending."""
 import logging
 import os
 from pathlib import Path
@@ -7,12 +7,15 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
-from hosted_oauth import GMAIL_READ_SEND_SCOPE, GMAIL_SCOPE, refresh
+from hosted_oauth import (GMAIL_ORGANIZE_SCOPE, GMAIL_ORGANIZE_SEND_SCOPE, GMAIL_READ_SEND_SCOPE,
+                          GMAIL_SCOPE, refresh)
 from token_store import TokenStore
 
 LOGIN = shlex.join(["python3", str(Path(__file__).resolve().parents[2] / "setup/hosted_login.py"), "gmail"])
 # A single "send" level is cumulative and would include organize and drafts.
-PERMISSIONS = {GMAIL_SCOPE: "gmail:readonly", GMAIL_READ_SEND_SCOPE: "gmail:readonly+send"}
+PERMISSIONS = {GMAIL_SCOPE: "gmail:readonly", GMAIL_ORGANIZE_SCOPE: "gmail:readonly+organize",
+               GMAIL_READ_SEND_SCOPE: "gmail:readonly+send",
+               GMAIL_ORGANIZE_SEND_SCOPE: "gmail:readonly+organize+send"}
 
 
 class GmailCredentials(TokenStore):
@@ -47,7 +50,8 @@ class GmailCredentials(TokenStore):
         try:
             token = self.access_token(refresh, margin=300)
         except Exception:
-            options = " --allow-send" if self.scope == GMAIL_READ_SEND_SCOPE else ""
+            options = "".join(f" --allow-{level}" for level in ("organize", "send")
+                              if level in PERMISSIONS[self.scope])
             raise ToolError("Gmail authorization failed. Check the profile and restart the client. "
                             f"To renew, run {LOGIN} --replace{options}.") from None
         # The server asks again on each tool call. Only the toolkit handles refresh.

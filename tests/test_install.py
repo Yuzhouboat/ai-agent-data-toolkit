@@ -109,16 +109,30 @@ class InstallTests(unittest.TestCase):
                                     cwd=root, env={"HOME": folder}, check=True,
                                     capture_output=True, text=True, timeout=10)
             self.assertIn("--client-file", result.stdout)
-            self.assertIn("--allow-send", result.stdout)
-            invalid = subprocess.run([sys.executable, "setup/hosted_login.py", "miro", "--allow-send"],
-                                     cwd=root, env={"HOME": folder}, capture_output=True, text=True, timeout=10)
-            self.assertEqual(invalid.returncode, 2)
-            self.assertIn("--allow-send is only used for Gmail", invalid.stderr)
+            for option in ("--allow-organize", "--allow-send"):
+                self.assertIn(option, result.stdout)
+                invalid = subprocess.run([sys.executable, "setup/hosted_login.py", "miro", option],
+                                         cwd=root, env={"HOME": folder}, capture_output=True, text=True, timeout=10)
+                self.assertEqual(invalid.returncode, 2)
+                self.assertIn(f"{option} is only used for Gmail", invalid.stderr)
             result = subprocess.run([sys.executable, "scripts/gmail/transport.py"],
                                     cwd=root, env={"HOME": folder}, capture_output=True, text=True, timeout=10)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("setup/hosted_login.py gmail", result.stderr)
             self.assertEqual(result.stdout, "")
+
+    def test_exchange_templates(self):
+        claude, codex = CLAUDE["exchange"], CODEX["exchange"]
+        package = "uvx --from mcp-email-server==1.25.0 mcp-email-server stdio"
+        self.assertEqual(" ".join([claude["command"], *claude["args"]]), package)
+        exports, command = codex["args"][1].split("; exec ")
+        self.assertEqual(command, package)
+        # The server allows every kind of change unless this list says otherwise.
+        self.assertEqual(claude["env"]["MCP_EMAIL_SERVER_ALLOWED_MUTATIONS"], "draft,organize")
+        self.assertFalse([name for name in claude["env"] if "SMTP" in name])
+        mapped = {name: "${%s}" % value for name, value in re.findall(r'(\w+)="\$(\w+)"', exports)}
+        self.assertEqual(claude["env"], dict(codex["env"], **mapped))
+        self.assertCountEqual(codex["env_vars"], [value[2:-1] for value in mapped.values()])
 
 
 if __name__ == "__main__":

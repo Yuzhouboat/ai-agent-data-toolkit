@@ -20,7 +20,8 @@ the README are instructions for an agent to merge those files.
    each requested client. Check server names, URLs and adapter paths for aliases.
    Miro and Atlassian share `hosted_transport.py`, so include its provider
    argument when matching registrations. For Gmail, also check standalone
-   `workspace-mcp` entries and the services they enable. Check both levels for existing Stop hooks.
+   `workspace-mcp` entries and the services they enable. For Exchange, check for
+   `mcp-email-server` entries. Check both levels for existing Stop hooks.
    Keep project and global scope separate.
 4. **Plan the merge.** List paths to create, merge or leave unchanged. Preserve
    user values, comments, unrelated hooks and permissions. Keep conflicting
@@ -208,6 +209,11 @@ Claude's named approvals still apply. Tool names and capabilities can change.
    have migrated. Review any scripts that call the old tools by name.
 
 ### Other upgrades
+
+To let an existing Gmail install label and archive mail, update `hosted_oauth.py`,
+`hosted_login.py` and `scripts/gmail/transport.py` together. Then sign in again
+with the [permissions](services.md#gmail-permissions-and-tokens) you want and restart
+both clients. Existing profiles keep working with the permissions they have.
 
 When adding Gmail to an older install, update `token_store.py`, `hosted_oauth.py`
 and `hosted_login.py` together with `scripts/gmail/transport.py`. Check that

@@ -220,6 +220,31 @@ class LoginTests(PrivateHome, unittest.TestCase):
         self.sign_in("gmail", client_file=path, replace=True)
         self.assertEqual(json.loads(store.path.read_text())["scope"], oauth.GMAIL_SCOPE)
 
+    def test_gmail_organize_requires_exact_consent(self):
+        path = Path(self.home) / "client.json"
+        path.write_text(json.dumps(dict(installed=DESKTOP)))
+        store = TokenStore("gmail")
+        base = "https://www.googleapis.com/auth/gmail."
+        organize = [base + "readonly", base + "labels", base + "modify"]
+        for send, scopes in ((True, [*organize, base + "send"]), (False, organize)):
+            with self.subTest(send=send):
+                granted = dict(TOKENS, scope=" ".join(reversed(scopes)))
+                self.exchange.side_effect = [granted, GMAIL]
+                self.sign_in("gmail", client_file=path, replace=True, allow_organize=True, allow_send=send)
+                query = parse_qs(urlsplit(self.browser.call_args.args[0]).query)
+                self.assertEqual(query["scope"], [" ".join(scopes)])
+                saved = json.loads(store.path.read_text())
+                self.assertEqual(saved["scope"], " ".join(scopes))
+                self.exchange.side_effect = [granted, GMAIL]
+                self.assertEqual(oauth.refresh(saved)["scope"], saved["scope"])
+        before = store.path.read_bytes()
+        for scopes in (organize[:1], organize[:2], [*organize, base + "send"]):
+            with self.subTest(scopes=scopes):
+                self.exchange.side_effect = [dict(TOKENS, scope=" ".join(scopes))]
+                with self.assertRaises(ValueError):
+                    self.sign_in("gmail", client_file=path, replace=True, allow_organize=True)
+                self.assertEqual(store.path.read_bytes(), before)
+
     def test_gmail_invalid_login_preserves_existing_authorization(self):
         path = Path(self.home) / "client.json"
         store = TokenStore("gmail")

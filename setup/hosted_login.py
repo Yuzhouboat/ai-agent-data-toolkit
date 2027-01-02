@@ -13,7 +13,8 @@ from urllib import error, parse
 import webbrowser
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "common"))
-from hosted_oauth import GMAIL_READ_SEND_SCOPE, GMAIL_SCOPE, RESOURCES, exchange, fetch
+from hosted_oauth import (GMAIL_ORGANIZE_SCOPE, GMAIL_ORGANIZE_SEND_SCOPE, GMAIL_READ_SEND_SCOPE,
+                          GMAIL_SCOPE, RESOURCES, exchange, fetch)
 from token_store import TokenStore
 
 SCOPES = {
@@ -131,14 +132,19 @@ def authorize(server, url, grant, redirect, verifier):
     return server.code
 
 
-def login(provider, profile=None, replace=False, client_file=None, allow_send=False):
+def login(provider, profile=None, replace=False, client_file=None, allow_organize=False, allow_send=False):
     store = TokenStore(provider, profile)
     store.check_destination(replace)
     registration, authorization = endpoints(provider)
     grant = gmail_client(client_file) if provider == "gmail" else None
     if provider == "gmail":
-        grant["scope"] = GMAIL_READ_SEND_SCOPE if allow_send else GMAIL_SCOPE
-        print("Requested Gmail access:", "read and send" if allow_send else "read only")
+        grant["scope"], access = {
+            (False, False): (GMAIL_SCOPE, "read only"),
+            (True, False): (GMAIL_ORGANIZE_SCOPE, "read and organize"),
+            (False, True): (GMAIL_READ_SEND_SCOPE, "read and send"),
+            (True, True): (GMAIL_ORGANIZE_SEND_SCOPE, "read, organize and send"),
+        }[allow_organize, allow_send]
+        print("Requested Gmail access:", access)
     with HTTPServer(("127.0.0.1", 0), Callback) as server:
         server.host = "%s:%s" % server.server_address
         server.callback_path = "/" if provider == "gmail" else "/callback"
@@ -157,17 +163,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("provider", choices=SCOPES)
     parser.add_argument("--client-file", help="Gmail only: path to a Google Desktop app OAuth JSON file")
+    parser.add_argument("--allow-organize", action="store_true",
+                        help="Gmail only: also request labeling and archiving mail")
     parser.add_argument("--allow-send", action="store_true",
-                        help="Gmail only: request sending in addition to read-only access")
+                        help="Gmail only: also request sending mail")
     parser.add_argument("--profile", help="Profile name (defaults to the service profile or default)")
     parser.add_argument("--replace", action="store_true", help="Replace an existing authorization")
     args = parser.parse_args()
     try:
         if args.client_file and args.provider != "gmail":
             parser.error("--client-file is only used for Gmail")
+        if args.allow_organize and args.provider != "gmail":
+            parser.error("--allow-organize is only used for Gmail")
         if args.allow_send and args.provider != "gmail":
             parser.error("--allow-send is only used for Gmail")
-        login(args.provider, args.profile, args.replace, args.client_file, args.allow_send)
+        login(args.provider, args.profile, args.replace, args.client_file, args.allow_organize, args.allow_send)
     except EOFError:
         raise SystemExit("Run this command in a private terminal or specify --client-file.") from None
     except error.HTTPError as exc:

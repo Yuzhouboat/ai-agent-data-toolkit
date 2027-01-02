@@ -84,6 +84,25 @@ args = [
 env_vars = ["GMAIL_MCP_PROFILE"]
 startup_timeout_sec = 120
 
+[mcp_servers.exchange]
+command = "sh"
+args = [
+    "-c",
+    'export MCP_EMAIL_SERVER_EMAIL_ADDRESS="$MAILBOX_EXCHANGE_USERNAME" MCP_EMAIL_SERVER_PASSWORD="$MAILBOX_EXCHANGE_PASSWORD" MCP_EMAIL_SERVER_IMAP_HOST="$MAILBOX_EXCHANGE_SERVER"; exec uvx --from mcp-email-server==1.25.0 mcp-email-server stdio',
+]
+env_vars = [
+    "MAILBOX_EXCHANGE_SERVER",
+    "MAILBOX_EXCHANGE_USERNAME",
+    "MAILBOX_EXCHANGE_PASSWORD",
+]
+startup_timeout_sec = 120
+
+[mcp_servers.exchange.env]
+MCP_EMAIL_SERVER_ACCOUNT_NAME = "exchange"
+MCP_EMAIL_SERVER_ALLOWED_MUTATIONS = "draft,organize"
+MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_CONTENT = "true"
+MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_DOWNLOAD = "true"
+
 [mcp_servers.miro]
 command = "sh"
 args = [
