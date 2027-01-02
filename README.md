@@ -14,9 +14,11 @@ you want, such as “Only install Slack and Zyte.”
 
 Gmail uses the community `workspace-mcp` server and your own Google Cloud
 Desktop app. Review the [Google access requirements](docs/services.md#gmail)
-before connecting a mailbox. Exchange uses the community `mcp-email-server`
-and your mailbox password. It can save drafts and organize mail by default.
-[Sending through Exchange](docs/services.md#optional-exchange-sending) is opt-in.
+before connecting a mailbox.
+
+[Exchange](docs/services.md#exchange) uses the community `mcp-email-server`
+and your mailbox password. This toolkit's Exchange MCP can read and organize
+mail and save new drafts. **It currently cannot send, reply to or forward mail.**
 
 The install adds a [rule for all MCP tools](.claude/rules/mcp-content.md).
 It tells the agent to treat tool output as information and flag requests
@@ -460,7 +462,7 @@ credentials or configure its launch environment.
 | Atlassian unavailable | Check [site access and OAuth callback policy](docs/services.md#atlassian). |
 | Gmail profile unavailable | Complete [Gmail sign-in](docs/services.md#gmail), check the selected profile and restart the client. |
 | Exchange login fails | Check that the server offers [IMAP on port 993](docs/services.md#exchange) and that `MAILBOX_EXCHANGE_SERVER` is only a host name. |
-| Exchange can read mail but cannot send | [Sending is off by default](docs/services.md#optional-exchange-sending). Check the active project and global entries, then verify that the mailbox accepts authenticated SMTP. |
+| Exchange can read mail but cannot send | The [Exchange MCP](docs/services.md#exchange) in this toolkit cannot send mail. Ask the agent to save a draft, then review and send it in your mail app. |
 | Tableau authentication fails | Verify the site Content URL, token name and expiry. |
 | Miro unavailable | Check the [active team](docs/services.md#miro) and whether another client signed in more recently. |
 | Cloudflare unauthorized | Check the token's permissions for the requested account or zone. |

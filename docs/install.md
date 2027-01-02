@@ -237,9 +237,10 @@ they have. A profile that already allows organizing gets drafts without a new si
 
 Older Exchange templates deny drafts with recipients, allow local file attachments
 and enable downloads. Compare both clients with the [Exchange settings](services.md#exchange).
-Keep any custom restrictions. If sending is already enabled, review recipient
-limits before making changes. Setting `MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS` to
-`*` also permits sending to anyone. Restart the clients after merging.
+Keep any custom restrictions. The toolkit's Exchange MCP cannot send mail.
+If a custom installation already allows sending, setting
+`MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS` to `*` lets it send to anyone.
+Review recipient limits before merging and restart the clients afterward.
 
 Older installs of any server lack the rule for content from MCP tools. Add it for
 each client as described for a [project](#project-install) or [global](#global-install)
