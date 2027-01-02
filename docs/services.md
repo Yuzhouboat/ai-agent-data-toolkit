@@ -120,6 +120,92 @@ If the browser reports a redirect mismatch, check the exact registered URL
 response has no refresh token, the helper stops. Check that the app permits
 a rotating user grant that can renew without a client secret.
 
+## Gmail
+
+Both clients run the community [Google Workspace MCP](https://github.com/taylorwilsdon/google_workspace_mcp)
+server locally over stdio, pinned to [`workspace-mcp==2.12.0`](https://pypi.org/project/workspace-mcp/2.12.0/).
+The `gmail` entry enables seven read-only tools for search, individual and
+batch message and thread reads, attachments and labels. Opting into sending
+adds only `send_gmail_message`. Neither mode exposes tools to manage drafts,
+modify existing mail, change labels or delete messages. Other Workspace
+services stay disabled.
+
+> [!IMPORTANT]
+> This server calls the Gmail REST API directly. Starting **February 1, 2027**,
+> Google's [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools/)
+> requires Google MCP for covered AI access, with an exception for eligible
+> internal use certified by a Workspace administrator. Check [Google's requirements](https://developers.google.com/workspace/guides/quota-usage-tiers)
+> before using this integration. Local execution alone does not establish eligibility.
+
+### First sign-in
+
+1. In a Google Cloud project you control, [enable the Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
+   Configure [Google Auth Platform](https://console.cloud.google.com/auth/overview)
+   and its audience. If the console shows **Personal**, only the creator can
+   use the app. For an external app in Testing, add the intended account
+   as a test user. These [refresh tokens expire after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+2. Create an [OAuth client](https://console.cloud.google.com/auth/clients)
+   of type **Desktop app** and download its JSON. Keep it outside Git in a
+   private directory. The helper reads the `installed` client ID and secret.
+3. Run the [Gmail login command](../README.md#gmail-setup) in a private
+   terminal. Enter the path to the downloaded JSON when prompted, or supply
+   `--client-file "/path/to/client_secret.json"`. For sending, add
+   `--allow-send`. Select the intended account and check the
+   [requested scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
+   against the table below.
+   The helper uses [PKCE and a loopback callback](https://developers.google.com/identity/protocols/oauth2/native-app)
+   on an ephemeral port. It checks the granted scopes and reads only the
+   [mailbox address](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile)
+   before saving the profile.
+4. Restart the clients. Ask the agent to use `gmail` and call `list_gmail_labels`
+   with `prefix="INBOX"` to check access without reading a message. Review
+   [MLflow tracing](#mlflow-tracing) before asking for email content.
+
+### Gmail permissions and tokens
+
+| Login option | Google scopes | Community server permissions |
+|---|---|---|
+| Default | `gmail.readonly` | `gmail:readonly` |
+| `--allow-send` | `gmail.readonly` and `gmail.send` | `gmail:readonly+send` |
+
+Sending allows the agent to email other people as you. The combined
+`readonly+send` setting skips the community server's intermediate levels
+for organizing mail and managing drafts. The login helper rejects missing
+or additional scopes before replacing a working profile.
+
+To add sending to an existing project profile, run this from the project root.
+
+```sh
+python3 setup/hosted_login.py gmail --replace --allow-send
+```
+
+To return to read-only access, run the same command without `--allow-send`.
+Restart the clients after changing accounts or permissions. When using a named
+profile, include `--profile work` at login and set `GMAIL_MCP_PROFILE=work`
+before starting either client. Each client using that profile gets its permissions.
+
+Claude Code and Codex each start [the local adapter](../scripts/gmail/transport.py)
+through `uvx`. They share one [private plaintext file](#oauth-files) per profile.
+The default `~/.config/ai-agent-data-toolkit/gmail.json` contains the email
+address, granted scopes, client ID and secret, access token, refresh token and
+access token expiry. Keep the downloaded JSON and this file out of Git and chat.
+No Gmail token belongs in `cred.env`, `.mcp.json` or `.codex/config.toml`.
+
+On a tool call, the adapter supplies the Google API client with a short-lived
+access token. When five minutes or less remain, the [shared store](../scripts/common/token_store.py)
+locks the profile and checks whether another process already refreshed it.
+If needed, the [OAuth helper](../scripts/common/hosted_oauth.py) renews the
+token, checks the account and permissions, and the store replaces the file
+atomically. The server uses a private temporary directory for downloaded
+attachments and its log file. Save any needed attachments elsewhere before
+normal shutdown removes that directory.
+
+If login fails, check the API, account access, app type and consent screen.
+Use a dedicated Desktop client if an existing grant has broader permissions.
+To replace a revoked or expired refresh token, repeat the login command with
+`--replace` and the desired permissions. Other Gmail connectors have
+independent credentials and permissions.
+
 ## Zyte
 
 Follow [Zyte setup](../README.md#zyte-setup). The helper starts
@@ -145,7 +231,7 @@ Expect `drwx------` for the directory and `-rw-------` for the files.
 Use a local home directory. The store rejects symlinks and hard-linked
 credentials. Keep lock files in place while agents are running. The adapters
 check for changes between requests and replace the JSON atomically when
-renewing. On a request, Slack renews within five minutes of expiry, Atlassian
+renewing. On a request, Slack and Gmail renew within five minutes of expiry, Atlassian
 within one minute and Zyte within 30 seconds. Miro renews on the first
 request at or after expiry. An early Miro refresh can rotate the refresh
 token while leaving the original expiry in place.
@@ -187,7 +273,7 @@ export SLACK_MCP_PROFILE=work
 
 This selects `slack-work.json`. Use `--profile work` with the corresponding
 [login command](../README.md#browser-sign-in) and set `MIRO_MCP_PROFILE`,
-`ATLASSIAN_MCP_PROFILE` or `ZYTE_MCP_PROFILE` to `work` for the other services.
+`ATLASSIAN_MCP_PROFILE`, `GMAIL_MCP_PROFILE` or `ZYTE_MCP_PROFILE` to `work` for the other services.
 For global installs use the login scripts in
 `~/.codex/setup/`. Profile names accept 1–64 ASCII letters, digits, underscores
 or hyphens. If a grant expired or was revoked, use the same login command with
@@ -205,7 +291,7 @@ ssh -L 127.0.0.1:3118:127.0.0.1:3118 user@host
 
 Run the Slack helper in the remote shell. If a browser cannot open there,
 use the printed authorization URL in your local browser. Keep the URL private.
-For Miro or Atlassian, use the port shown by the helper. For Zyte, use the
+For Miro, Atlassian or Gmail, use the port shown by the helper. For Zyte, use the
 callback port in the Codex login flow. When assigned dynamically, set up
 the matching forward in a second terminal before approving. For Miro, keep
 the [single active connection](#miro) limitation in mind.

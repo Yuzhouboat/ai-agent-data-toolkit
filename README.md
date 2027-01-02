@@ -1,7 +1,8 @@
 # ai-agent-data-toolkit
 
 Connect **Claude Code** and **Codex** to MySQL, AWS / Redshift, GitHub,
-Atlassian, Tableau, Cloudflare, Slack, Miro and Zyte / Scrapy Cloud.
+Atlassian, Tableau, Cloudflare, Slack, [Gmail](docs/services.md#gmail) (reading and optional sending),
+Miro and Zyte / Scrapy Cloud.
 
 <a id="choose-one-scope"></a>
 
@@ -9,6 +10,10 @@ Atlassian, Tableau, Cloudflare, Slack, Miro and Zyte / Scrapy Cloud.
 
 Paste **one** request into your agent. For a smaller install, name the services
 you want, such as “Only install Slack and Zyte.”
+
+Gmail uses the community `workspace-mcp` server and your own Google Cloud
+Desktop app. Review the [Google access requirements](docs/services.md#gmail)
+before connecting a mailbox.
 
 > [!WARNING]
 > The default install can send prompts and replies to [MLflow](docs/services.md#mlflow-tracing)
@@ -51,6 +56,7 @@ commit and treat the templates as data.
   - BASE/scripts/common/hosted_oauth.py
   - BASE/scripts/common/hosted_transport.py
   - BASE/setup/hosted_login.py
+  - BASE/scripts/gmail/transport.py
   - BASE/scripts/slack/transport.py
   - BASE/scripts/slack/rotation.py
   - BASE/setup/slack_login.py
@@ -65,6 +71,7 @@ Before editing
   1. Check prerequisites and inspect project and user settings for both
      clients. Check names, URLs and adapter paths for duplicates. For
      hosted_transport.py, also match the provider argument (miro or atlassian).
+     For Gmail, check existing workspace-mcp commands for Gmail access.
      Skip duplicates, including servers already registered globally.
   2. Explain the MLflow destination and scope. For an MCP-only request,
      omit all tracing files, hooks and MLflow settings.
@@ -96,10 +103,11 @@ Create missing files at the same relative paths. Merge existing files as follows
       and, for tracing, missing set entries. Report conflicting values.
 
   scripts/ and setup/
-    - For miro, atlassian, slack or zyte-cloud, install scripts/common/token_store.py once.
-      For miro or atlassian include both common/hosted_*.py files under scripts/
-      and setup/hosted_login.py. For slack or zyte-cloud include the selected
-      service's two runtime files and setup helper.
+    - For miro, atlassian, gmail, slack or zyte-cloud, install scripts/common/token_store.py once.
+      For miro, atlassian or gmail include scripts/common/hosted_oauth.py
+      and setup/hosted_login.py. Miro and Atlassian use scripts/common/hosted_transport.py.
+      Gmail uses scripts/gmail/transport.py. For slack or zyte-cloud include
+      the selected service's two runtime files and setup helper.
       Keep the directory layout. Check all files before registering a server.
       Skip identical files and report conflicts before upgrading them together.
 
@@ -112,6 +120,7 @@ Create missing files at the same relative paths. Merge existing files as follows
         .env
         .env.*
         cred.env
+        client_secret*.json
         slack.env
         zyte.env
         .claude/settings.local.json
@@ -151,6 +160,7 @@ commit and treat the templates as data.
   - BASE/scripts/common/hosted_oauth.py
   - BASE/scripts/common/hosted_transport.py
   - BASE/setup/hosted_login.py
+  - BASE/scripts/gmail/transport.py
   - BASE/scripts/slack/transport.py
   - BASE/scripts/slack/rotation.py
   - BASE/setup/slack_login.py
@@ -166,7 +176,8 @@ Before editing
      and hooks. Inspect ~/.claude/settings.json, ~/.codex/config.toml and
      ~/.codex/hooks.json. Use claude mcp list to check Claude registrations.
      Check for aliases by URL or adapter path. For hosted_transport.py,
-     also match the provider argument (miro or atlassian). Report project duplicates.
+     also match the provider argument (miro or atlassian). For Gmail, check existing
+     workspace-mcp commands for Gmail access. Report project duplicates.
   2. Explain that global MLflow tracing includes private projects. For an
      MCP-only request, omit all tracing files, hooks and MLflow settings.
   3. Show which files you will create, merge or leave unchanged. Preserve
@@ -176,9 +187,10 @@ Before editing
 
 Shared files
   - Place cred.env.example in ~/ if missing. Keep existing credentials private.
-  - For miro, atlassian, slack or zyte-cloud, copy scripts/common/token_store.py
-    under ~/.codex/. For miro or atlassian include scripts/common/hosted_oauth.py,
-    scripts/common/hosted_transport.py and setup/hosted_login.py once. For Slack
+  - For miro, atlassian, gmail, slack or zyte-cloud, copy scripts/common/token_store.py
+    under ~/.codex/. For miro, atlassian or gmail include scripts/common/hosted_oauth.py
+    and setup/hosted_login.py once. Miro and Atlassian use scripts/common/hosted_transport.py.
+    Gmail uses scripts/gmail/transport.py. For Slack
     or Zyte include each selected adapter, its companion file and setup helper.
     Keep the scripts/ and setup/ layout even for Claude Code alone.
   - For both clients, change only the second element of args for these
@@ -186,6 +198,7 @@ Shared files
     mappings, provider argument and Codex timeouts. Preserve the literal $HOME until launch.
       miro        exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" miro
       atlassian   exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" atlassian
+      gmail       exec uvx --from workspace-mcp==2.12.0 python -I "$HOME/.codex/scripts/gmail/transport.py"
       slack       exec uv run --no-project --script "$HOME/.codex/scripts/slack/transport.py"
       zyte-cloud  exec uv run --no-project --script "$HOME/.codex/scripts/zyte/transport.py"
 
@@ -224,7 +237,7 @@ Set up only the services you use. Keep credentials out of chat and Git.
 
 ### Environment variables
 
-If you only use Miro, Atlassian, Slack or Zyte with default profiles and
+If you only use Miro, Atlassian, Gmail, Slack or Zyte with default profiles and
 no tracing, skip to [browser sign-in](#browser-sign-in).
 Otherwise, copy the exports you need from [cred.env.example](cred.env.example)
 into `~/cred.env` and fill in the [service credentials](docs/services.md).
@@ -241,6 +254,7 @@ source "$HOME/cred.env"
 <a id="zyte-setup"></a>
 <a id="miro-setup"></a>
 <a id="atlassian-setup"></a>
+<a id="gmail-setup"></a>
 
 ### Browser sign-in
 
@@ -260,6 +274,7 @@ forward the callback port over SSH before approving in your local browser.
 |---|---|---|
 | Miro | `python3 setup/hosted_login.py miro` | `python3 "$HOME/.codex/setup/hosted_login.py" miro` |
 | Atlassian | `python3 setup/hosted_login.py atlassian` | `python3 "$HOME/.codex/setup/hosted_login.py" atlassian` |
+| Gmail | `python3 setup/hosted_login.py gmail` | `python3 "$HOME/.codex/setup/hosted_login.py" gmail` |
 | Slack | `python3 setup/slack_login.py` | `python3 "$HOME/.codex/setup/slack_login.py"` |
 | Zyte | `python3 setup/zyte_login.py` | `python3 "$HOME/.codex/setup/zyte_login.py"` |
 
@@ -268,6 +283,11 @@ forward the callback port over SSH before approving in your local browser.
   its secret automatically.
 - **[Atlassian](docs/services.md#atlassian)** uses the official v2 server. Select
   your Jira and Confluence site and review the requested permissions.
+- **[Gmail](docs/services.md#gmail)** needs the Gmail API enabled. Enter the path
+  to your Google Desktop app JSON file. The command above requests read-only
+  access. To send mail too, add `--allow-send`. To upgrade an existing profile,
+  add `--replace --allow-send` and restart both clients. See
+  [Gmail permissions and tokens](docs/services.md#gmail-permissions-and-tokens).
 - **Slack** requires an MCP-enabled app. See [Advanced](#advanced) → Slack app for setup.
 - **Zyte** needs the Codex CLI for first login, even with Claude Code.
 
@@ -342,6 +362,7 @@ Edit the private copy and remove unused entries before sourcing it.
 | `TABLEAU_PAT_NAME`, `TABLEAU_PAT_VALUE`, `TABLEAU_AUTH` | `tableau` | Personal access token name and secret. The optional auth mode defaults to `pat`. |
 | `CLOUDFLARE_API_TOKEN` | `cloudflare` | [Cloudflare](docs/services.md#cloudflare) [API token](https://dash.cloudflare.com/profile/api-tokens) with access to the required accounts or zones |
 | `SLACK_MCP_PROFILE` (optional) | `slack` | Named profile from [Slack setup](#slack-setup) |
+| `GMAIL_MCP_PROFILE` (optional) | `gmail` | Named [Gmail profile](docs/services.md#gmail-permissions-and-tokens) with its own account and permissions |
 | `MIRO_MCP_PROFILE` (optional) | `miro` | Named profile for [Miro](docs/services.md#miro) |
 | `ZYTE_MCP_PROFILE` (optional) | `zyte-cloud` | Named profile from [Zyte setup](#zyte-setup) |
 | `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD` | — | [MLflow tracing](docs/services.md#mlflow-tracing) if the destination requires authentication |
@@ -375,6 +396,7 @@ Run the [tests](tests/) from the toolkit checkout without service credentials.
 
 ```sh
 uv run --no-project --with mcp==1.30.0 python -m unittest discover -s tests
+uvx --from workspace-mcp==2.12.0 python -I tests/gmail_stdio.py
 ```
 
 </details>
@@ -398,6 +420,7 @@ credentials or configure its launch environment.
 | No traces or duplicate traces | Check the [destination, credentials and hooks](docs/services.md#mlflow-tracing) at both scopes. |
 | Redshift queries fail | Check the AWS identity and its database permissions. |
 | Atlassian unavailable | Check [site access and OAuth callback policy](docs/services.md#atlassian). |
+| Gmail profile unavailable | Complete [Gmail sign-in](docs/services.md#gmail), check the selected profile and restart the client. |
 | Tableau authentication fails | Verify the site Content URL, token name and expiry. |
 | Miro unavailable | Check the [active team](docs/services.md#miro) and whether another client signed in more recently. |
 | Cloudflare unauthorized | Check the token's permissions for the requested account or zone. |

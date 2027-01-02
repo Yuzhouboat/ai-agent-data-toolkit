@@ -46,8 +46,8 @@ class InstallTests(unittest.TestCase):
                     for root in (home / "project", home / ".codex"):
                         (root / rel).parent.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(ROOT / rel, root / rel)
-            commands = re.findall(r'`(python3 [^`\n]*_login\.py"?(?: (?:miro|atlassian))?)`', README)
-            self.assertEqual(len(set(commands)), 8)
+            commands = re.findall(r'`(python3 [^`\n]*_login\.py"?(?: (?:miro|atlassian|gmail))?)`', README)
+            self.assertEqual(len(set(commands)), 10)
             for command in commands:
                 with self.subTest(command=command):
                     _, script, *args = shlex.split(command)
@@ -74,17 +74,51 @@ class InstallTests(unittest.TestCase):
     def test_global_server_examples(self):
         rows = re.findall(r"^\| `([\w-]+)` \| `([^`]+)` \| `([^`]+)` \|$",
                           INSTALL, re.M)
-        self.assertCountEqual([row[0] for row in rows], ["miro", "atlassian", "slack", "zyte-cloud"])
+        self.assertCountEqual([row[0] for row in rows], ["miro", "atlassian", "gmail", "slack", "zyte-cloud"])
         for server, json_args, toml_args in rows:
             args = json.loads(json_args)
             self.assertEqual(args, tomllib.loads("args = " + toml_args)["args"])
             self.assertEqual(CLAUDE[server]["args"], CODEX[server]["args"])
             script = CLAUDE[server]["args"][1].split("/scripts/")[-1]
-            self.assertEqual(args, ["-c", f'exec uv run --no-project --script "$HOME/.codex/scripts/{script}'])
+            launch = ("uvx --from workspace-mcp==2.12.0 python -I" if server == "gmail"
+                      else "uv run --no-project --script")
+            self.assertEqual(args, ["-c", f'exec {launch} "$HOME/.codex/scripts/{script}'])
             self.assertIn(args[1], README)
+            if server == "gmail":
+                self.assertIn(f"{launch} tests/gmail_stdio.py", README)
             if server == "slack":
                 command = next(line for line in INSTALL.splitlines() if line.startswith("claude mcp add-json"))
                 self.assertEqual(json.loads(shlex.split(command)[-1]), dict(CLAUDE[server], args=args))
+
+    def test_gmail_only_install(self):
+        self.assertEqual(CLAUDE["gmail"]["env"], {"GMAIL_MCP_PROFILE": "${GMAIL_MCP_PROFILE:-default}"})
+        self.assertEqual(CODEX["gmail"]["env_vars"], ["GMAIL_MCP_PROFILE"])
+        self.assertEqual(CODEX["gmail"]["startup_timeout_sec"], 120)
+        self.assertEqual(CLAUDE["gmail"]["command"], "sh")
+        self.assertEqual(CODEX["gmail"]["command"], "sh")
+        self.assertEqual(CODEX["gmail"]["args"], [
+            "-c", 'exec uvx --from workspace-mcp==2.12.0 python -I '
+            '"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/gmail/transport.py"'])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("scripts/common/token_store.py", "scripts/common/hosted_oauth.py",
+                         "scripts/gmail/transport.py", "setup/hosted_login.py"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, root / name)
+            result = subprocess.run([sys.executable, "setup/hosted_login.py", "gmail", "--help"],
+                                    cwd=root, env={"HOME": folder}, check=True,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertIn("--client-file", result.stdout)
+            self.assertIn("--allow-send", result.stdout)
+            invalid = subprocess.run([sys.executable, "setup/hosted_login.py", "miro", "--allow-send"],
+                                     cwd=root, env={"HOME": folder}, capture_output=True, text=True, timeout=10)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertIn("--allow-send is only used for Gmail", invalid.stderr)
+            result = subprocess.run([sys.executable, "scripts/gmail/transport.py"],
+                                    cwd=root, env={"HOME": folder}, capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("setup/hosted_login.py gmail", result.stderr)
+            self.assertEqual(result.stdout, "")
 
 
 if __name__ == "__main__":

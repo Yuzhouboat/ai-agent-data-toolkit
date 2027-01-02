@@ -24,7 +24,7 @@ def _version(info):
 
 class TokenStore:
     def __init__(self, provider, profile=None):
-        if provider not in ("slack", "zyte", "miro", "atlassian"):
+        if provider not in ("slack", "zyte", "miro", "atlassian", "gmail"):
             raise ValueError("Unknown OAuth provider")
         profile = profile or os.getenv(f"{provider.upper()}_MCP_PROFILE") or "default"
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
@@ -61,8 +61,10 @@ class TokenStore:
         fields = ["client_id", "refresh_token"]
         if self.provider == "zyte":
             fields.append("issuer")
-        if self.provider == "miro":
+        if self.provider in ("miro", "gmail"):
             fields.append("client_secret")
+        if self.provider == "gmail":
+            fields.extend(("email", "scope"))
         if "access_token" in record:
             fields.append("access_token")
             if type(record.get("expires_at")) is not int or record["expires_at"] < 0:
@@ -71,12 +73,14 @@ class TokenStore:
             value = record.get(key)
             if not isinstance(value, str) or not value.strip() or not value.isprintable():
                 raise ValueError(f"Missing or invalid {key}")
+        if self.provider == "gmail" and not re.fullmatch(r"[^@\s]+@[^@\s]+", record["email"]):
+            raise ValueError("Invalid Gmail account")
 
     def _read(self):
         try:
             fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
-            helper = (f"hosted_login.py {self.provider}" if self.provider in ("miro", "atlassian")
+            helper = (f"hosted_login.py {self.provider}" if self.provider in ("miro", "atlassian", "gmail")
                       else f"{self.provider}_login.py")
             raise RuntimeError(f"Run setup/{helper} for this profile") from None
         with os.fdopen(fd, "rb") as src:

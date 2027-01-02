@@ -4,6 +4,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from http.client import HTTPConnection
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -29,13 +30,17 @@ from token_store import TokenStore
 ATLASSIAN = dict(resource="https://mcp.atlassian.com/v2/mcp",
                  authorization_servers=["https://auth.atlassian.com/issuer-id"])
 TOKENS = dict(token_type="bearer", access_token="access", refresh_token="once", expires_in=3600)
+DESKTOP = dict(client_id="local", client_secret="private-secret",
+               auth_uri="https://untrusted.example/auth", token_uri="https://untrusted.example/token")
+GMAIL = dict(emailAddress="reader@example.org")
 
 
 class PrivateHome:
     def setUp(self):
         self.home = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, HOME=self.home,
-                                     MIRO_MCP_PROFILE="work", ATLASSIAN_MCP_PROFILE="work"))
+                                     MIRO_MCP_PROFILE="work", ATLASSIAN_MCP_PROFILE="work",
+                                     GMAIL_MCP_PROFILE="work"))
 
 
 class LoginTests(PrivateHome, unittest.TestCase):
@@ -140,6 +145,130 @@ class LoginTests(PrivateHome, unittest.TestCase):
             self.sign_in("miro", replace=True)
         self.assertEqual(store.path.read_bytes(), before)
 
+    def test_gmail_desktop_login_and_pkce(self):
+        client_file = Path(self.home) / "Desktop app.json"
+        client_file.write_text(json.dumps(dict(installed=DESKTOP)))
+        scope = "https://www.googleapis.com/auth/gmail.readonly"
+        self.exchange.side_effect = [dict(TOKENS, scope=scope), GMAIL]
+        with patch("builtins.input", return_value=str(client_file)):
+            self.sign_in("gmail")
+        self.assertEqual(self.result.result(timeout=3), [400, 200])
+        self.register.assert_not_called()
+        url, = self.browser.call_args.args
+        self.assertEqual(url.split("?")[0], "https://accounts.google.com/o/oauth2/v2/auth")
+        self.assertNotIn("private-secret", url)
+        query = parse_qs(urlsplit(url).query)
+        redirect = query["redirect_uri"][0]
+        self.assertRegex(redirect, r"^http://127\.0\.0\.1:\d+/$")
+        self.assertEqual(query["scope"], [scope])
+        self.assertEqual(query["access_type"], ["offline"])
+        self.assertEqual(query["prompt"], ["consent"])
+        self.assertEqual(query["code_challenge_method"], ["S256"])
+        self.assertNotIn("resource", query)
+        token, profile = self.exchange.call_args_list
+        self.assertEqual(token.args[0], "https://oauth2.googleapis.com/token")
+        fields = parse_qs(token.args[1].decode())
+        self.assertNotIn("resource", fields)
+        self.assertEqual(fields["client_id"], ["local"])
+        self.assertEqual(fields["client_secret"], ["private-secret"])
+        self.assertEqual(fields["redirect_uri"], [redirect])
+        self.assertEqual(fields["code"], ["temporary"])
+        digest = hashlib.sha256(fields["code_verifier"][0].encode()).digest()
+        self.assertEqual(query["code_challenge"], [base64.urlsafe_b64encode(digest).decode().rstrip("=")])
+        self.assertEqual(profile.args, ("https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress",))
+        self.assertEqual(profile.kwargs, {"access_token": "access"})
+        store = TokenStore("gmail")
+        self.assertEqual(store.path.name, "gmail-work.json")
+        record = json.loads(store.path.read_text())
+        self.assertGreater(record.pop("expires_at"), time.time())
+        self.assertEqual(record, dict(provider="gmail", email=GMAIL["emailAddress"], scope=scope,
+                                      access_token="access", refresh_token="once", client_id="local",
+                                      client_secret="private-secret"))
+        self.assertEqual(store.path.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn("private-secret", str(self.output.call_args_list))
+
+    def test_gmail_send_requires_exact_consent_and_preserves_permissions(self):
+        path = Path(self.home) / "client.json"
+        path.write_text(json.dumps(dict(installed=DESKTOP)))
+        store = TokenStore("gmail")
+        store.save(dict(DESKTOP, email=GMAIL["emailAddress"], scope=oauth.GMAIL_SCOPE, refresh_token="old"))
+        before = store.path.read_bytes()
+        scopes = [oauth.GMAIL_SCOPE, "https://www.googleapis.com/auth/gmail.send"]
+        reverse = " ".join(reversed(scopes))
+        for scope in (scopes[0], scopes[1], reverse + " https://www.googleapis.com/auth/gmail.modify",
+                      None, ["unexpected"]):
+            with self.subTest(scope=scope):
+                self.exchange.side_effect = [dict(TOKENS, scope=scope)]
+                with self.assertRaises(ValueError):
+                    self.sign_in("gmail", client_file=path, replace=True, allow_send=True)
+                self.assertEqual(store.path.read_bytes(), before)
+        self.exchange.side_effect = [dict(TOKENS, scope=reverse), GMAIL]
+        self.sign_in("gmail", client_file=path, replace=True, allow_send=True)
+        query = parse_qs(urlsplit(self.browser.call_args.args[0]).query)
+        self.assertEqual(query["scope"], [" ".join(scopes)])
+        saved = json.loads(store.path.read_text())
+        self.assertEqual(saved["scope"], " ".join(scopes))
+
+        for response in (TOKENS, dict(TOKENS, scope=reverse)):
+            self.exchange.side_effect = [response, GMAIL]
+            self.assertEqual(oauth.refresh(saved)["scope"], saved["scope"])
+        for scope in (scopes[0], reverse + " https://mail.google.com/"):
+            self.exchange.side_effect = [dict(TOKENS, scope=scope)]
+            with self.assertRaises(ValueError):
+                oauth.refresh(saved)
+        self.exchange.side_effect = [dict(TOKENS, scope=oauth.GMAIL_SCOPE), GMAIL]
+        self.sign_in("gmail", client_file=path, replace=True)
+        self.assertEqual(json.loads(store.path.read_text())["scope"], oauth.GMAIL_SCOPE)
+
+    def test_gmail_invalid_login_preserves_existing_authorization(self):
+        path = Path(self.home) / "client.json"
+        store = TokenStore("gmail")
+        store.save(dict(DESKTOP, email=GMAIL["emailAddress"], scope=oauth.GMAIL_SCOPE, refresh_token="old"))
+        before = store.path.read_bytes()
+        with self.assertRaises(FileExistsError):
+            login.login("gmail", client_file=path)
+        for invalid in ({"web": DESKTOP}, {"installed": {}}, []):
+            path.write_text(json.dumps(invalid))
+            with self.assertRaises(SystemExit):
+                login.login("gmail", client_file=path, replace=True)
+        self.browser.assert_not_called()
+        path.write_text(json.dumps(dict(installed=DESKTOP)))
+        with self.assertRaises(SystemExit):
+            self.sign_in("gmail", denied=True, client_file=path, replace=True)
+        self.exchange.assert_not_called()
+        tokens = dict(TOKENS, scope=oauth.GMAIL_SCOPE)
+        with patch.object(login, "authorize", return_value="temporary"):
+            for response in ([TOKENS], [dict(tokens, scope=oauth.GMAIL_SCOPE + " other")],
+                             [dict(tokens, refresh_token="")], [tokens, {}],
+                             [tokens, dict(emailAddress="invalid")]):
+                self.exchange.side_effect = response
+                with self.assertRaises(ValueError):
+                    login.login("gmail", client_file=path, replace=True)
+                self.assertEqual(store.path.read_bytes(), before)
+
+    def test_gmail_refresh_checks_account_and_scope(self):
+        store = TokenStore("gmail")
+        store.save(dict(client_id="local", client_secret="secret", email=GMAIL["emailAddress"],
+                        scope=oauth.GMAIL_SCOPE, refresh_token="old"))
+        before = store.path.read_bytes()
+        for response in ([dict(TOKENS, scope="https://www.googleapis.com/auth/gmail.modify")],
+                         [TOKENS, dict(emailAddress="other@example.org")]):
+            self.exchange.side_effect = response
+            with self.assertRaises(ValueError):
+                store.access_token(oauth.refresh, 300)
+            self.assertEqual(store.path.read_bytes(), before)
+
+        tokens = dict(TOKENS)
+        del tokens["refresh_token"]
+        self.exchange.side_effect = [tokens, GMAIL]
+        self.assertEqual(store.access_token(oauth.refresh, 300), "access")
+        token, profile = self.exchange.call_args_list[-2:]
+        self.assertEqual(parse_qs(token.args[1].decode()), dict(client_id=["local"], client_secret=["secret"],
+                         grant_type=["refresh_token"], refresh_token=["old"]))
+        self.assertEqual(profile.kwargs, {"access_token": "access"})
+        self.assertEqual(json.loads(store.path.read_text())["refresh_token"], "old")
+        self.assertEqual(TokenStore("gmail").access_token(None, 300), "access")
+
     def test_reject_unexpected_discovery_and_registration(self):
         for change in (dict(resource="https://other.example"),
                        dict(authorization_servers=["https://auth.atlassian.com.example/issuer"]),
@@ -189,6 +318,19 @@ class LoginTests(PrivateHome, unittest.TestCase):
                 record = json.loads(store.path.read_text())
                 self.assertEqual(record["refresh_token"], "old" if service == "miro" else "once")
                 self.assertEqual(TokenStore(service).access_token(None, 60), "access")
+
+
+class ProfileTests(unittest.TestCase):
+    def test_gmail_profile_uses_only_bearer_header(self):
+        with patch("hosted_oauth.request.build_opener") as build:
+            send = build.return_value.open
+            send.return_value = BytesIO(json.dumps(GMAIL).encode())
+            self.assertEqual(oauth.fetch(oauth.GMAIL_PROFILE, access_token="private-token"), GMAIL)
+            req, = send.call_args.args
+            self.assertEqual(req.get_method(), "GET")
+            self.assertEqual(req.full_url, oauth.GMAIL_PROFILE)
+            self.assertEqual(req.get_header("Authorization"), "Bearer private-token")
+            self.assertIs(build.call_args.args[0], oauth.NoRedirect)
 
 
 class RelayTests(PrivateHome, unittest.IsolatedAsyncioTestCase):

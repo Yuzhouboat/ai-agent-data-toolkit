@@ -65,6 +65,16 @@
         "SLACK_MCP_PROFILE": "${SLACK_MCP_PROFILE:-default}"
       }
     },
+    "gmail": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec uvx --from workspace-mcp==2.12.0 python -I \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/gmail/transport.py\""
+      ],
+      "env": {
+        "GMAIL_MCP_PROFILE": "${GMAIL_MCP_PROFILE:-default}"
+      }
+    },
     "miro": {
       "command": "sh",
       "args": [

@@ -1,4 +1,4 @@
-"""Token exchange and renewal for the official hosted MCP services."""
+"""Token exchange and renewal for hosted MCP services and Google OAuth."""
 import json
 import time
 from urllib import parse, request
@@ -10,7 +10,11 @@ RESOURCES = {
 TOKEN_URLS = {
     "miro": "https://mcp.miro.com/token",
     "atlassian": "https://auth.atlassian.com/oauth/token",
+    "gmail": "https://oauth2.googleapis.com/token",
 }
+GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_READ_SEND_SCOPE = GMAIL_SCOPE + " https://www.googleapis.com/auth/gmail.send"
+GMAIL_PROFILE = "https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress"
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -18,10 +22,12 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def fetch(url, data=None, content_type=None):
+def fetch(url, data=None, content_type=None, *, access_token=None):
     headers = {"User-Agent": "ai-agent-data-toolkit/1.0", "Accept": "application/json"}
     if content_type:
         headers["Content-Type"] = content_type
+    if access_token:
+        headers["Authorization"] = "Bearer " + access_token
     req = request.Request(url, data=data, headers=headers)
     with request.build_opener(NoRedirect).open(req, timeout=20) as response:
         result = json.load(response)
@@ -32,8 +38,10 @@ def fetch(url, data=None, content_type=None):
 
 def exchange(grant, **params):
     provider = grant["provider"]
-    form = dict(params, client_id=grant["client_id"], resource=RESOURCES[provider])
-    if provider == "miro":
+    form = dict(params, client_id=grant["client_id"])
+    if provider in RESOURCES:
+        form["resource"] = RESOURCES[provider]
+    if provider in ("miro", "gmail"):
         form["client_secret"] = grant["client_secret"]
     started = int(time.time())
     data = fetch(TOKEN_URLS[provider], parse.urlencode(form).encode(),
@@ -52,7 +60,20 @@ def exchange(grant, **params):
     expires_at = started + int(lifetime)
     if expires_at <= time.time():
         raise ValueError("Expired access token")
-    return dict(access_token=access_token, refresh_token=refresh_token, expires_at=expires_at)
+    update = dict(access_token=access_token, refresh_token=refresh_token, expires_at=expires_at)
+    if provider == "gmail":
+        # A refresh response may omit an unchanged scope. A new login must prove it.
+        expected = grant["scope"]
+        if expected not in (GMAIL_SCOPE, GMAIL_READ_SEND_SCOPE):
+            raise ValueError("Unsupported Gmail permissions")
+        actual = data.get("scope", expected if params["grant_type"] == "refresh_token" else None)
+        if not isinstance(actual, str) or set(actual.split()) != set(expected.split()):
+            raise ValueError("Google did not grant exactly the requested Gmail permissions")
+        account = fetch(GMAIL_PROFILE, access_token=access_token).get("emailAddress")
+        if not account or account != grant.get("email", account):
+            raise ValueError("Missing or unexpected Gmail account")
+        update.update(email=account, scope=expected)
+    return update
 
 
 def refresh(grant):

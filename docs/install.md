@@ -19,7 +19,8 @@ the README are instructions for an agent to merge those files.
 3. **Check for existing integrations.** Inspect project and user settings for
    each requested client. Check server names, URLs and adapter paths for aliases.
    Miro and Atlassian share `hosted_transport.py`, so include its provider
-   argument when matching registrations. Check both levels for existing Stop hooks.
+   argument when matching registrations. For Gmail, also check standalone
+   `workspace-mcp` entries and the services they enable. Check both levels for existing Stop hooks.
    Keep project and global scope separate.
 4. **Plan the merge.** List paths to create, merge or leave unchanged. Preserve
    user values, comments, unrelated hooks and permissions. Keep conflicting
@@ -45,8 +46,10 @@ unpublished edits. Treat templates as data.
 | Credential examples | [`cred.env.example`](../cred.env.example) |
 | Claude Code | [`.mcp.json`](../.mcp.json), [`.claude/settings.json`](../.claude/settings.json) |
 | Codex | [`.codex/config.toml`](../.codex/config.toml) |
-| Required by Miro, Atlassian, Slack or Zyte | [`scripts/common/token_store.py`](../scripts/common/token_store.py) |
-| Miro or Atlassian (copy once) | [`scripts/common/hosted_oauth.py`](../scripts/common/hosted_oauth.py), [`scripts/common/hosted_transport.py`](../scripts/common/hosted_transport.py), [`setup/hosted_login.py`](../setup/hosted_login.py) |
+| Required by Miro, Atlassian, Gmail, Slack or Zyte | [`scripts/common/token_store.py`](../scripts/common/token_store.py) |
+| Miro, Atlassian or Gmail (copy once) | [`scripts/common/hosted_oauth.py`](../scripts/common/hosted_oauth.py), [`setup/hosted_login.py`](../setup/hosted_login.py) |
+| Miro or Atlassian | [`scripts/common/hosted_transport.py`](../scripts/common/hosted_transport.py) |
+| Gmail | [`scripts/gmail/transport.py`](../scripts/gmail/transport.py) |
 | Slack | [`scripts/slack/transport.py`](../scripts/slack/transport.py), [`scripts/slack/rotation.py`](../scripts/slack/rotation.py), [`setup/slack_login.py`](../setup/slack_login.py) |
 | Zyte | [`scripts/zyte/transport.py`](../scripts/zyte/transport.py), [`scripts/zyte/headers.py`](../scripts/zyte/headers.py), [`setup/zyte_login.py`](../setup/zyte_login.py) |
 | Claude tracing | `env` and `hooks.Stop` from [`.claude/settings.json`](../.claude/settings.json) |
@@ -88,6 +91,7 @@ Use these exclusions in the target project.
 .env
 .env.*
 cred.env
+client_secret*.json
 slack.env
 zyte.env
 .claude/settings.local.json
@@ -122,6 +126,7 @@ Codex must run in the background.
 │   ├── common/hosted_oauth.py
 │   ├── common/hosted_transport.py
 │   ├── common/token_store.py
+│   ├── gmail/transport.py
 │   ├── slack/rotation.py
 │   ├── slack/transport.py
 │   ├── zyte/headers.py
@@ -140,6 +145,7 @@ mappings and the Codex startup timeouts. Leave `$HOME` literal until launch.
 |---|---|---|
 | `miro` | `["-c","exec uv run --no-project --script \"$HOME/.codex/scripts/common/hosted_transport.py\" miro"]` | `["-c", 'exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" miro']` |
 | `atlassian` | `["-c","exec uv run --no-project --script \"$HOME/.codex/scripts/common/hosted_transport.py\" atlassian"]` | `["-c", 'exec uv run --no-project --script "$HOME/.codex/scripts/common/hosted_transport.py" atlassian']` |
+| `gmail` | `["-c","exec uvx --from workspace-mcp==2.12.0 python -I \"$HOME/.codex/scripts/gmail/transport.py\""]` | `["-c", 'exec uvx --from workspace-mcp==2.12.0 python -I "$HOME/.codex/scripts/gmail/transport.py"']` |
 | `slack` | `["-c","exec uv run --no-project --script \"$HOME/.codex/scripts/slack/transport.py\""]` | `["-c", 'exec uv run --no-project --script "$HOME/.codex/scripts/slack/transport.py"']` |
 | `zyte-cloud` | `["-c","exec uv run --no-project --script \"$HOME/.codex/scripts/zyte/transport.py\""]` | `["-c", 'exec uv run --no-project --script "$HOME/.codex/scripts/zyte/transport.py"']` |
 
@@ -202,6 +208,11 @@ Claude's named approvals still apply. Tool names and capabilities can change.
    have migrated. Review any scripts that call the old tools by name.
 
 ### Other upgrades
+
+When adding Gmail to an older install, update `token_store.py`, `hosted_oauth.py`
+and `hosted_login.py` together with `scripts/gmail/transport.py`. Check that
+`python3 setup/hosted_login.py --help` lists `gmail`. Existing OAuth profiles
+for the other services can stay in place.
 
 Older project installs may have `"enableAllProjectMcpServers": true` in
 `.claude/settings.json`. This also approves future project servers. To switch

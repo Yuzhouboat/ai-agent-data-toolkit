@@ -1,4 +1,4 @@
-"""Sign in to Miro or Atlassian once for both Claude Code and Codex."""
+"""Sign in to Miro, Atlassian or Gmail once for both Claude Code and Codex."""
 import argparse
 import base64
 import hashlib
@@ -13,10 +13,11 @@ from urllib import error, parse
 import webbrowser
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "common"))
-from hosted_oauth import RESOURCES, exchange, fetch
+from hosted_oauth import GMAIL_READ_SEND_SCOPE, GMAIL_SCOPE, RESOURCES, exchange, fetch
 from token_store import TokenStore
 
 SCOPES = {
+    "gmail": GMAIL_SCOPE,
     "miro": "boards:read boards:write",
     "atlassian": ("read:me read:account offline_access "
                   "read:jira:agent-interface search:jira:agent-interface write:jira:agent-interface "
@@ -34,7 +35,7 @@ class Callback(BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, params = self.path.partition("?")
         query = parse.parse_qs(params, keep_blank_values=True)
-        if (self.headers.get("Host") != self.server.host or path != "/callback"
+        if (self.headers.get("Host") != self.server.host or path != self.server.callback_path
                 or query.get("state") != [self.server.state]):
             self.send_error(400, "Invalid callback")
             return
@@ -50,6 +51,8 @@ class Callback(BaseHTTPRequestHandler):
 
 
 def endpoints(provider):
+    if provider == "gmail":
+        return None, "https://accounts.google.com/o/oauth2/v2/auth"
     if provider == "miro":
         return "https://mcp.miro.com/register", "https://mcp.miro.com/authorize"
     # The v2 issuer includes a server-selected ID. Never trust an arbitrary URL.
@@ -78,15 +81,41 @@ def register(provider, url, redirect):
     return grant
 
 
+def gmail_client(path):
+    if not path:
+        path = input("Path to your Google Desktop app OAuth JSON file: ").strip()
+    if not path:
+        raise SystemExit("A Google Desktop app OAuth JSON file is required.")
+    try:
+        with Path(path).expanduser().open(encoding="utf-8") as src:
+            data = json.load(src)
+    except (OSError, ValueError, RuntimeError):
+        raise SystemExit("Cannot read the Google Desktop app JSON. Check the file path and format.") from None
+    client = data.get("installed") if isinstance(data, dict) else None
+    if not isinstance(client, dict):
+        raise SystemExit("Download a Desktop app OAuth client from Google Cloud.")
+    # Use only the client ID and secret. Authorization and token URLs are fixed.
+    grant = {"provider": "gmail"}
+    for field in ("client_id", "client_secret"):
+        value = client.get(field)
+        if not isinstance(value, str) or not value.strip() or not value.isprintable():
+            raise SystemExit(f"Missing or invalid {field} in the Google Desktop app JSON.")
+        grant[field] = value
+    return grant
+
+
 def authorize(server, url, grant, redirect, verifier):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
     server.state = secrets.token_urlsafe(32)
     server.code = None
     provider = grant["provider"]
     params = dict(response_type="code", client_id=grant["client_id"],
-                  redirect_uri=redirect, scope=SCOPES[provider], state=server.state,
-                  resource=RESOURCES[provider], code_challenge=challenge.decode(),
-                  code_challenge_method="S256")
+                  redirect_uri=redirect, scope=grant.get("scope", SCOPES[provider]), state=server.state,
+                  code_challenge=challenge.decode(), code_challenge_method="S256")
+    if provider == "gmail":
+        params.update(access_type="offline", prompt="consent")
+    else:
+        params["resource"] = RESOURCES[provider]
     url += "?" + parse.urlencode(params)
     print(f"Review the {provider} account and permissions in your browser. Callback: {redirect}")
     if not webbrowser.open(url):
@@ -102,14 +131,20 @@ def authorize(server, url, grant, redirect, verifier):
     return server.code
 
 
-def login(provider, profile=None, replace=False):
+def login(provider, profile=None, replace=False, client_file=None, allow_send=False):
     store = TokenStore(provider, profile)
     store.check_destination(replace)
     registration, authorization = endpoints(provider)
+    grant = gmail_client(client_file) if provider == "gmail" else None
+    if provider == "gmail":
+        grant["scope"] = GMAIL_READ_SEND_SCOPE if allow_send else GMAIL_SCOPE
+        print("Requested Gmail access:", "read and send" if allow_send else "read only")
     with HTTPServer(("127.0.0.1", 0), Callback) as server:
         server.host = "%s:%s" % server.server_address
-        redirect = f"http://{server.host}/callback"
-        grant = register(provider, registration, redirect)
+        server.callback_path = "/" if provider == "gmail" else "/callback"
+        redirect = f"http://{server.host}{server.callback_path}"
+        if grant is None:
+            grant = register(provider, registration, redirect)
         verifier = secrets.token_urlsafe(64)
         code = authorize(server, authorization, grant, redirect, verifier)
     grant.update(exchange(grant, grant_type="authorization_code", code=code,
@@ -120,13 +155,25 @@ def login(provider, profile=None, replace=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("provider", choices=RESOURCES)
+    parser.add_argument("provider", choices=SCOPES)
+    parser.add_argument("--client-file", help="Gmail only: path to a Google Desktop app OAuth JSON file")
+    parser.add_argument("--allow-send", action="store_true",
+                        help="Gmail only: request sending in addition to read-only access")
     parser.add_argument("--profile", help="Profile name (defaults to the service profile or default)")
     parser.add_argument("--replace", action="store_true", help="Replace an existing authorization")
     args = parser.parse_args()
     try:
-        login(args.provider, args.profile, args.replace)
+        if args.client_file and args.provider != "gmail":
+            parser.error("--client-file is only used for Gmail")
+        if args.allow_send and args.provider != "gmail":
+            parser.error("--allow-send is only used for Gmail")
+        login(args.provider, args.profile, args.replace, args.client_file, args.allow_send)
+    except EOFError:
+        raise SystemExit("Run this command in a private terminal or specify --client-file.") from None
     except error.HTTPError as exc:
+        if args.provider == "gmail" and exc.code == 403:
+            raise SystemExit("Google denied access. Check that the Gmail API is enabled "
+                             "and that your account can use this OAuth app.") from None
         raise SystemExit(f"{args.provider} OAuth request failed (HTTP {exc.code}).") from None
     except (FileExistsError, PermissionError) as exc:
         raise SystemExit(str(exc)) from None

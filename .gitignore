@@ -4,6 +4,7 @@
 cred.env
 slack.env
 zyte.env
+client_secret*.json
 *.pem
 *.key
 

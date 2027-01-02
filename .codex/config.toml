@@ -75,6 +75,15 @@ args = [
 env_vars = ["SLACK_MCP_PROFILE"]
 startup_timeout_sec = 120
 
+[mcp_servers.gmail]
+command = "sh"
+args = [
+    "-c",
+    'exec uvx --from workspace-mcp==2.12.0 python -I "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/gmail/transport.py"',
+]
+env_vars = ["GMAIL_MCP_PROFILE"]
+startup_timeout_sec = 120
+
 [mcp_servers.miro]
 command = "sh"
 args = [
