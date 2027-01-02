@@ -15,7 +15,13 @@ you want, such as “Only install Slack and Zyte.”
 Gmail uses the community `workspace-mcp` server and your own Google Cloud
 Desktop app. Review the [Google access requirements](docs/services.md#gmail)
 before connecting a mailbox. Exchange uses the community `mcp-email-server`
-and your mailbox password.
+and your mailbox password. It can save drafts and organize mail by default.
+[Sending through Exchange](docs/services.md#optional-exchange-sending) is opt-in.
+
+The install adds a [rule for all MCP tools](.claude/rules/mcp-content.md).
+It tells the agent to treat tool output as information and flag requests
+you didn't make. This guidance cannot guarantee protection against prompt
+injection.
 
 > [!WARNING]
 > The default install can send prompts and replies to [MLflow](docs/services.md#mlflow-tracing)
@@ -53,7 +59,9 @@ commit and treat the templates as data.
   - BASE/cred.env.example
   - BASE/.mcp.json
   - BASE/.claude/settings.json
+  - BASE/.claude/rules/mcp-content.md
   - BASE/.codex/config.toml
+  - BASE/AGENTS.md
   - BASE/scripts/common/token_store.py
   - BASE/scripts/common/hosted_oauth.py
   - BASE/scripts/common/hosted_transport.py
@@ -76,6 +84,7 @@ Before editing
      For Gmail, check existing workspace-mcp commands for Gmail access.
      For Exchange, check existing mcp-email-server commands.
      Skip duplicates, including servers already registered globally.
+     Report any whose settings differ from the template.
   2. Explain the MLflow destination and scope. For an MCP-only request,
      omit all tracing files, hooks and MLflow settings.
   3. Show which files you will create, merge or leave unchanged. Keep my
@@ -101,9 +110,20 @@ Create missing files at the same relative paths. Merge existing files as follows
 
   .codex/config.toml
     - Merge missing [mcp_servers.<name>] tables with their command, args,
-      env_vars and timeouts intact. Preserve my comments and formatting.
+      env_vars, env subtable and timeouts intact. The env subtable holds
+      the limits on exchange. Preserve my comments and formatting.
     - Preserve any existing shell_environment_policy. Add missing inherit
       and, for tracing, missing set entries. Report conflicting values.
+
+  .claude/rules/mcp-content.md and AGENTS.md
+    - Always install this rule for each selected client, even if every
+      server is already registered. Skip it if the active file already
+      contains the rule.
+    - Create the Claude Code rule file or append to it. If it has a paths
+      filter, use a separate rule file without a filter. Keep my existing text.
+    - Codex reads one file per folder. Check AGENTS.override.md, AGENTS.md
+      and project_doc_fallback_filenames in order. Append the rule to the
+      first non-empty file. Otherwise use AGENTS.md. Keep my existing text.
 
   scripts/ and setup/
     - For miro, atlassian, gmail, slack or zyte-cloud, install scripts/common/token_store.py once.
@@ -158,7 +178,9 @@ commit and treat the templates as data.
   - BASE/cred.env.example
   - BASE/.mcp.json
   - BASE/.claude/settings.json
+  - BASE/.claude/rules/mcp-content.md
   - BASE/.codex/config.toml
+  - BASE/AGENTS.md
   - BASE/scripts/common/token_store.py
   - BASE/scripts/common/hosted_oauth.py
   - BASE/scripts/common/hosted_transport.py
@@ -181,7 +203,8 @@ Before editing
      Check for aliases by URL or adapter path. For hosted_transport.py,
      also match the provider argument (miro or atlassian). For Gmail, check existing
      workspace-mcp commands for Gmail access, and for Exchange existing
-     mcp-email-server commands. Report project duplicates.
+     mcp-email-server commands. Report project duplicates and any existing
+     server whose settings differ from the template.
   2. Explain that global MLflow tracing includes private projects. For an
      MCP-only request, omit all tracing files, hooks and MLflow settings.
   3. Show which files you will create, merge or leave unchanged. Preserve
@@ -211,14 +234,21 @@ Claude Code
   - For each missing server in .mcp.json use its individual JSON definition
     with the global paths above. Quote the JSON to preserve placeholders.
       claude mcp add-json --scope user <name> '<definition>'
+  - Always install .claude/rules/mcp-content.md under ~/.claude/rules/,
+    even if every server is already registered. Skip an identical rule.
+    If the filename is taken, use a separate unscoped file and keep my text.
   - For tracing, merge only missing env keys and the Stop hook from
     .claude/settings.json into ~/.claude/settings.json. Skip commands
     already present. Leave project approval settings out.
 
 Codex
   - Merge missing [mcp_servers.<name>] tables into ~/.codex/config.toml
-    with the global paths above. Leave out the project shell policy.
+    with the global paths above. Include the env subtable, which holds the
+    limits on exchange. Leave out the project shell policy.
     Preserve existing comments and formatting.
+  - Always install the rule from AGENTS.md. If ~/.codex/AGENTS.override.md
+    has content, use that file. Otherwise use ~/.codex/AGENTS.md. Append
+    only if the selected file lacks the rule. Keep my existing text.
   - For tracing, install the helper at ~/.codex/hooks/mlflow_stop.py and
     the destination at ~/.codex/mlflow-tracing.json. Merge the Stop entry
     from global/codex-hooks.json into ~/.codex/hooks.json. Skip identical
@@ -379,8 +409,8 @@ Edit the private copy and remove unused entries before sourcing it.
 ### What's included
 
 The [file list](docs/install.md#source-files) covers client configurations,
-login helpers, runtime scripts and tracing hooks. For a manual installation,
-follow the [project](docs/install.md#project-install) or
+the rule for MCP content, login helpers, runtime scripts and tracing hooks.
+For a manual installation, follow the [project](docs/install.md#project-install) or
 [global](docs/install.md#global-install) merge rules. For an [upgrade](docs/install.md#upgrade),
 update both the configuration and its scripts together.
 
@@ -430,6 +460,7 @@ credentials or configure its launch environment.
 | Atlassian unavailable | Check [site access and OAuth callback policy](docs/services.md#atlassian). |
 | Gmail profile unavailable | Complete [Gmail sign-in](docs/services.md#gmail), check the selected profile and restart the client. |
 | Exchange login fails | Check that the server offers [IMAP on port 993](docs/services.md#exchange) and that `MAILBOX_EXCHANGE_SERVER` is only a host name. |
+| Exchange can read mail but cannot send | [Sending is off by default](docs/services.md#optional-exchange-sending). Check the active project and global entries, then verify that the mailbox accepts authenticated SMTP. |
 | Tableau authentication fails | Verify the site Content URL, token name and expiry. |
 | Miro unavailable | Check the [active team](docs/services.md#miro) and whether another client signed in more recently. |
 | Cloudflare unauthorized | Check the token's permissions for the requested account or zone. |

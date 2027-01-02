@@ -231,9 +231,12 @@ Set `MAILBOX_EXCHANGE_SERVER` to the host name without `https://`,
 
 | Template setting | Effect |
 |---|---|
-| `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` is `draft,organize` | The agent can save drafts, move messages, create folders and change flags. The server refuses to send or delete. Without this setting it allows everything. |
-| No SMTP host | The server has nowhere to send mail through. |
-| Attachment content and download are on | The agent can read attachments and save them to local files. |
+| `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` is `draft,organize` | The agent can save new drafts, move messages, create folders and change flags. The [server defaults](https://mcp-email-server.wh1isper.top/configuration/) include deletion if this setting is omitted. |
+| `MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS` is `*` | Drafts can be addressed to anyone. An empty list blocks drafts with recipients. This setting alone cannot enable sending. |
+| `MCP_EMAIL_SERVER_LOCAL_ATTACHMENT_ACCESS` is `disabled` | This MCP cannot attach local files to a message. |
+| `MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_CONTENT` is `true` | The server can return attachment bytes to clients that support embedded resources. |
+| `MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_DOWNLOAD` is `false` | The download tool cannot write to local paths or overwrite files. |
+| No SMTP host or `send` grant | The templates disable sending and forwarding. |
 
 Moving mail includes moving it to the folder for deleted items. To make the
 mailbox read-only, set `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` to an empty string
@@ -244,6 +247,41 @@ readable only by you. Deleting the file while no agent is running is safe.
 Ask the agent to use `exchange` and call `list_mailboxes` to check access
 without reading a message. Review [MLflow tracing](#mlflow-tracing) before
 asking for email content.
+
+### Optional Exchange sending
+
+Enable sending only in the installed `exchange` entry you intend to use.
+A project entry can override a global one. The following settings assume the
+same host and login for IMAP and SMTP, with **STARTTLS on port 587**. Check
+the outgoing server and SMTP access for your mailbox first.
+
+1. In Claude Code, add `"MCP_EMAIL_SERVER_SMTP_HOST": "${MAILBOX_EXCHANGE_SERVER}"`
+   to the server's `env` object. In Codex, add
+   `MCP_EMAIL_SERVER_SMTP_HOST="$MAILBOX_EXCHANGE_SERVER"` to the existing
+   `export` command before `; exec uvx`. Codex already forwards this variable.
+2. Set the following strings in Claude Code's `env` object and in Codex's
+   `[mcp_servers.exchange.env]` table. Replace the existing mutation list.
+   Keep the attachment restrictions.
+
+   | Setting | Value |
+   |---|---|
+   | `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS` | `draft,organize,send` |
+   | `MCP_EMAIL_SERVER_SMTP_PORT` | `587` |
+   | `MCP_EMAIL_SERVER_SMTP_SSL` | `false` |
+   | `MCP_EMAIL_SERVER_SMTP_START_SSL` | `true` |
+   | `MCP_EMAIL_SERVER_SMTP_VERIFY_SSL` | `true` |
+
+3. Restart both clients and check `list_available_accounts`. A true
+   `can_send` confirms local configuration only. SMTP authentication can
+   still fail even when IMAP works. To verify delivery, send one test to
+   yourself and check your inbox before retrying.
+
+With the template's `*` recipient setting, the agent can now send, reply and
+forward to **any address**. Forwards can include the original attachments.
+Editing or sending a saved draft also requires `delete`, which would let the
+agent delete other mail. These settings leave that permission off. To turn
+sending off again, restore `draft,organize`, remove the SMTP settings and
+restart both clients.
 
 ## Zyte
 

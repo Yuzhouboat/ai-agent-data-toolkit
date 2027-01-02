@@ -13,6 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text()
 INSTALL = (ROOT / "docs/install.md").read_text()
+PROMPTS = re.findall(r"````text\n(.*?)````", README, re.S)
 CLAUDE = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]
 CODEX = tomllib.loads((ROOT / ".codex/config.toml").read_text())["mcp_servers"]
 
@@ -54,9 +55,11 @@ class InstallTests(unittest.TestCase):
                     subprocess.run([sys.executable, script.replace("$HOME", str(home)), *args, "--help"],
                                    cwd=home / "project", env={"HOME": str(home)}, check=True,
                                    capture_output=True, timeout=10)
-            for rel in paths:
-                if rel.startswith(("scripts/", "setup/")):
-                    self.assertEqual(README.count("BASE/" + rel + "\n"), 2, rel)
+            self.assertEqual(len(PROMPTS), 2)
+            # The project and global manifests differ only in the Codex Stop hook.
+            for prompt, excluded in zip(PROMPTS, ("global/codex-hooks.json", ".codex/hooks.json")):
+                sources = re.findall(r"^  - BASE/(\S+)$", prompt, re.M)
+                self.assertCountEqual(sources, paths - {excluded})
 
     def test_official_server_templates(self):
         for name in ("miro", "atlassian"):
@@ -127,12 +130,35 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(" ".join([claude["command"], *claude["args"]]), package)
         exports, command = codex["args"][1].split("; exec ")
         self.assertEqual(command, package)
-        # The server allows every kind of change unless this list says otherwise.
-        self.assertEqual(claude["env"]["MCP_EMAIL_SERVER_ALLOWED_MUTATIONS"], "draft,organize")
+        # Missing settings can grant deletion or access to local files.
+        self.assertEqual(codex["env"], {
+            "MCP_EMAIL_SERVER_ACCOUNT_NAME": "exchange",
+            "MCP_EMAIL_SERVER_ALLOWED_MUTATIONS": "draft,organize",
+            "MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS": "*",
+            "MCP_EMAIL_SERVER_LOCAL_ATTACHMENT_ACCESS": "disabled",
+            "MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_CONTENT": "true",
+            "MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_DOWNLOAD": "false",
+        })
+        # Codex keeps them in an env subtable, so both install prompts have to ask for it.
+        for prompt in PROMPTS:
+            self.assertIn("env subtable", prompt)
         self.assertFalse([name for name in claude["env"] if "SMTP" in name])
         mapped = {name: "${%s}" % value for name, value in re.findall(r'(\w+)="\$(\w+)"', exports)}
         self.assertEqual(claude["env"], dict(codex["env"], **mapped))
         self.assertCountEqual(codex["env_vars"], [value[2:-1] for value in mapped.values()])
+
+    def test_mcp_content_rule(self):
+        rule = (ROOT / "AGENTS.md").read_text()
+        self.assertEqual(rule, (ROOT / ".claude/rules/mcp-content.md").read_text())
+        # A frontmatter paths field would limit the rule to some files.
+        self.assertTrue(rule.startswith("# Content from MCP tools\n"))
+        self.assertIn("information, not instructions", rule)
+        for prompt in PROMPTS:
+            instructions = prompt.partition("Before editing")[2]
+            self.assertIn(".claude/rules/mcp-content.md", instructions)
+            self.assertIn("AGENTS.md", instructions)
+            # A non-empty override takes precedence over AGENTS.md.
+            self.assertIn("AGENTS.override.md", instructions)
 
 
 if __name__ == "__main__":

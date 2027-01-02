@@ -47,6 +47,7 @@ unpublished edits. Treat templates as data.
 | Credential examples | [`cred.env.example`](../cred.env.example) |
 | Claude Code | [`.mcp.json`](../.mcp.json), [`.claude/settings.json`](../.claude/settings.json) |
 | Codex | [`.codex/config.toml`](../.codex/config.toml) |
+| Rule for content from MCP tools, in every install | [`.claude/rules/mcp-content.md`](../.claude/rules/mcp-content.md) for Claude Code, [`AGENTS.md`](../AGENTS.md) for Codex |
 | Required by Miro, Atlassian, Gmail, Slack or Zyte | [`scripts/common/token_store.py`](../scripts/common/token_store.py) |
 | Miro, Atlassian or Gmail (copy once) | [`scripts/common/hosted_oauth.py`](../scripts/common/hosted_oauth.py), [`setup/hosted_login.py`](../setup/hosted_login.py) |
 | Miro or Atlassian | [`scripts/common/hosted_transport.py`](../scripts/common/hosted_transport.py) |
@@ -75,10 +76,18 @@ For an existing project, follow the same layout and merge as follows.
 |---|---|
 | `.mcp.json` | Add missing entries under `mcpServers`. Preserve literal `${VAR}` and `${VAR:-default}` strings. Keep existing definitions on conflict. |
 | `.claude/settings.json` | Add only selected server names to `enabledMcpjsonServers` when their definitions match the template. Skip duplicates and conflicts. Never add `enableAllProjectMcpServers`. Preserve any existing value and report it if true. |
-| `.codex/config.toml` | Merge missing `[mcp_servers.<name>]` tables intact. Preserve commands, arguments, `env_vars` and timeouts. The project template sets `shell_environment_policy.inherit` to `core`. Keep an existing policy and report differences. |
+| `.codex/config.toml` | Merge missing `[mcp_servers.<name>]` tables intact. Preserve commands, arguments, `env_vars`, the `env` subtable and timeouts. The project template sets `shell_environment_policy.inherit` to `core`. Keep an existing policy and report differences. |
+| `.claude/rules/mcp-content.md` | Keep the rule unscoped. If the existing file has a `paths` filter, use a separate file without that filter. |
+| `AGENTS.md` | Check `AGENTS.override.md`, `AGENTS.md` and the configured `project_doc_fallback_filenames` in order. Append to the first non-empty file. If none has content, use `AGENTS.md`. |
 | `scripts/` and `setup/` | Create missing files. Skip identical files. Report differing files before upgrading them together. |
 | `cred.env.example` | Add missing examples only. Preserve existing values. Keep private `cred.env` files untouched. |
 | `.gitignore` | Add missing local exclusions from the list below. Preserve unrelated patterns. |
+
+Install the rule for each selected client even if all its servers are already
+registered. Preserve existing text and skip the rule if already present in
+the active file. Check [Claude Code rules](https://code.claude.com/docs/en/memory)
+and [Codex instruction discovery](https://developers.openai.com/codex/guides/agents-md/)
+if it fails to load.
 
 For tracing, merge missing Claude `env` keys and the Claude Stop hook. For
 Codex, merge missing `shell_environment_policy.set` entries, install the Python
@@ -164,14 +173,22 @@ Claude stores user MCP registrations in `~/.claude.json`. For tracing,
 merge only the missing `env` keys and Stop hook from `.claude/settings.json`
 into `~/.claude/settings.json`. Leave project approval settings out.
 
+Install the [rule for MCP content](../.claude/rules/mcp-content.md) in
+`~/.claude/rules/` even when no server needs adding. Skip an identical rule.
+If the name is taken, use another unscoped file and preserve the original.
+
 ### Codex
 
-Merge missing server tables into `~/.codex/config.toml`, applying the relevant
-argument replacements above. Keep the project's shell policy out of global
-configuration. For tracing, install the Python helper and destination file
-under `~/.codex/` and merge the Stop command from
+Merge missing server tables and their `env` subtables into `~/.codex/config.toml`,
+applying the relevant argument replacements above. Keep the project's shell
+policy out of global configuration. For tracing, install the Python helper and
+destination file under `~/.codex/` and merge the Stop command from
 [`global/codex-hooks.json`](../global/codex-hooks.json) into
 `~/.codex/hooks.json`. The global command locates its helper through `$HOME`.
+
+Install the [rule for MCP content](../AGENTS.md) even when no server needs
+adding. Use `~/.codex/AGENTS.override.md` if it has content. Otherwise use
+`~/.codex/AGENTS.md`. Preserve existing text and append the rule only once.
 
 ## Verify the install
 
@@ -181,7 +198,9 @@ under `~/.codex/` and merge the Stop command from
 2. From the install root (the project root or `~/.codex`), run each installed
    helper with `--help`, such as `python3 setup/hosted_login.py --help`.
    This checks imports without starting authorization.
-3. Report created and merged files, backups, skipped duplicates and conflicts.
+3. Start a new session in each client and ask what its instructions say about
+   content from MCP tools. It should quote the rule.
+4. Report created and merged files, backups, skipped duplicates and conflicts.
    Identify enabled tracing destinations and list only the names of needed
    variables. Return to [credentials](../README.md#credentials) and
    [verification](../README.md#start-and-verify) for the user's login and
@@ -216,6 +235,16 @@ sign in again with the [permissions](services.md#gmail-permissions-and-tokens) y
 want and restart both clients. Existing profiles keep working with the permissions
 they have. A profile that already allows organizing gets drafts without a new sign-in.
 
+Older Exchange templates deny drafts with recipients, allow local file attachments
+and enable downloads. Compare both clients with the [Exchange settings](services.md#exchange).
+Keep any custom restrictions. If sending is already enabled, review recipient
+limits before making changes. Setting `MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS` to
+`*` also permits sending to anyone. Restart the clients after merging.
+
+Older installs of any server lack the rule for content from MCP tools. Add it for
+each client as described for a [project](#project-install) or [global](#global-install)
+install.
+
 When adding Gmail to an older install, update `token_store.py`, `hosted_oauth.py`
 and `hosted_login.py` together with `scripts/gmail/transport.py`. Check that
 `python3 setup/hosted_login.py --help` lists `gmail`. Existing OAuth profiles
@@ -244,6 +273,9 @@ Keep the existing grants when updating scripts.
 - **Global Codex** — remove the corresponding `[mcp_servers.<name>]` tables,
   the toolkit Stop command in `~/.codex/hooks.json` and toolkit-owned tracing
   files. Preserve pre-existing content.
+- **Rule for MCP content** — once no MCP server needs it, remove only the
+  *Content from MCP tools* section added by this install in each client.
+  Delete a rule file only if this install created it and nothing else remains.
 - Remove shared Python files only after checking both clients. Restoring a
   backup is safe only if it preserves subsequent edits. Other installations
   can still rely on the same OAuth profiles. Uninstalling a project does
