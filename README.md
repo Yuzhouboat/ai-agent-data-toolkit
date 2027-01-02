@@ -2,8 +2,8 @@
 
 Connect **Claude Code** and **Codex** to MySQL, AWS / Redshift, GitHub,
 Atlassian, Tableau, Cloudflare, Slack, [Gmail](docs/services.md#gmail) (reading, with optional
-labeling and sending), [Exchange](docs/services.md#exchange) and other IMAP mailboxes, Miro
-and Zyte / Scrapy Cloud.
+labeling, drafts and sending), [Exchange](docs/services.md#exchange) and other IMAP
+mailboxes, Miro and Zyte / Scrapy Cloud.
 
 <a id="choose-one-scope"></a>
 
@@ -290,9 +290,9 @@ forward the callback port over SSH before approving in your local browser.
   your Jira and Confluence site and review the requested permissions.
 - **[Gmail](docs/services.md#gmail)** needs the Gmail API enabled. Enter the path
   to your Google Desktop app JSON file. The command above requests read-only
-  access. To label and archive mail, add `--allow-organize`. To send mail, add
-  `--allow-send`. To change an existing profile, repeat the command with
-  `--replace` and every option you want, then restart both clients. See
+  access. To label and archive mail and save drafts, add `--allow-organize`. To
+  send mail, add `--allow-send`. To change an existing profile, repeat the command
+  with `--replace` and every option you want, then restart both clients. See
   [Gmail permissions and tokens](docs/services.md#gmail-permissions-and-tokens).
 - **Slack** requires an MCP-enabled app. See [Advanced](#advanced) → Slack app for setup.
 - **Zyte** needs the Codex CLI for first login, even with Claude Code.

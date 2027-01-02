@@ -164,7 +164,7 @@ if __name__ == "__main__":
     parser.add_argument("provider", choices=SCOPES)
     parser.add_argument("--client-file", help="Gmail only: path to a Google Desktop app OAuth JSON file")
     parser.add_argument("--allow-organize", action="store_true",
-                        help="Gmail only: also request labeling and archiving mail")
+                        help="Gmail only: also request labeling and archiving mail and saving drafts")
     parser.add_argument("--allow-send", action="store_true",
                         help="Gmail only: also request sending mail")
     parser.add_argument("--profile", help="Profile name (defaults to the service profile or default)")

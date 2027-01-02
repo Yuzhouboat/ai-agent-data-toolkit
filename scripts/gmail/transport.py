@@ -1,4 +1,4 @@
-"""Start Workspace MCP for one Gmail profile, with optional labeling and sending."""
+"""Start Workspace MCP for one Gmail profile, with optional organizing and sending."""
 import logging
 import os
 from pathlib import Path
@@ -13,9 +13,10 @@ from token_store import TokenStore
 
 LOGIN = shlex.join(["python3", str(Path(__file__).resolve().parents[2] / "setup/hosted_login.py"), "gmail"])
 # A single "send" level is cumulative and would include organize and drafts.
-PERMISSIONS = {GMAIL_SCOPE: "gmail:readonly", GMAIL_ORGANIZE_SCOPE: "gmail:readonly+organize",
+# Organizing needs gmail.modify, which already covers drafts.
+PERMISSIONS = {GMAIL_SCOPE: "gmail:readonly", GMAIL_ORGANIZE_SCOPE: "gmail:readonly+organize+drafts",
                GMAIL_READ_SEND_SCOPE: "gmail:readonly+send",
-               GMAIL_ORGANIZE_SEND_SCOPE: "gmail:readonly+organize+send"}
+               GMAIL_ORGANIZE_SEND_SCOPE: "gmail:readonly+organize+drafts+send"}
 
 
 class GmailCredentials(TokenStore):

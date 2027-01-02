@@ -49,6 +49,14 @@ def gmail_api(self, uri, method="GET", body=None, headers=None, *, batch=False, 
         LABELS.update(change.get("addLabelIds", []))
         LABELS.difference_update(change.get("removeLabelIds", []))
         return httplib2.Response({"status": "204"}), b""
+    if target.path.startswith("/gmail/v1/users/me/drafts") and method in ("POST", "PUT"):
+        raw = base64.urlsafe_b64decode(json.loads(body)["message"]["raw"])
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        text = BODY if method == "POST" else "Updated draft"
+        if (msg["To"] or msg["Cc"] or msg["Bcc"] or msg["Subject"] != "Test subject"
+                or text not in msg.get_body(("plain",)).get_content()):
+            raise AssertionError("Unexpected draft")
+        return httplib2.Response({"status": "200"}), b'{"id":"draft1"}'
     if method == "POST" and target.path == "/batch":
         # The Google SDK sends a multipart POST even when every operation is a GET.
         content_id = re.search(r"Content-ID: (.+)", body)[1].strip()
@@ -73,6 +81,9 @@ def gmail_api(self, uri, method="GET", body=None, headers=None, *, batch=False, 
         "messages/abc1": message,
         "messages/abc1/attachments/file3": dict(size=len(FILE), data=base64.urlsafe_b64encode(FILE).decode()),
         "threads/def2": dict(id="def2", messages=[message]),
+        "settings/sendAs": {"sendAs": [dict(sendAsEmail=ADDRESS, isPrimary=True, isDefault=True)]},
+        "drafts": {"drafts": [dict(id="draft1", message=dict(id="abc1", threadId="def2"))]},
+        "drafts/draft1": dict(id="draft1", message=message),
     }
     path = target.path.removeprefix("/gmail/v1/users/me/")
     if path == "messages" and parse_qs(target.query).get("q") != ["in:inbox"]:
@@ -144,21 +155,30 @@ class GmailStdioTests(unittest.IsolatedAsyncioTestCase):
             store.save(grant, replace=True)
             self.assertTrue((await client.call_tool("send_gmail_message", send)).is_error)
 
-        # gmail.modify also covers sending, so check that the server keeps the tools apart.
-        organize = ["manage_gmail_label", "modify_gmail_message_labels", "batch_modify_gmail_message_labels"]
+        # gmail.modify also covers sending, so check that the server keeps the send tool apart.
+        organize = ["manage_gmail_label", "modify_gmail_message_labels", "batch_modify_gmail_message_labels",
+                    "draft_gmail_message"]
         for scope, extra in ((GMAIL_ORGANIZE_SCOPE, []), (GMAIL_ORGANIZE_SEND_SCOPE, ["send_gmail_message"])):
             store.save(dict(grant, scope=scope), replace=True)
             async with Client(server) as client:
                 tools = (await client.list_tools()).tools
                 self.assertCountEqual([tool.name for tool in tools], [*calls, *organize, *extra])
-                for name in {"send_gmail_message", "draft_gmail_message"}.difference(extra):
-                    self.assertIn("Unknown tool", (await client.call_tool(name, {})).content[0].text)
+                if not extra:
+                    blocked = await client.call_tool("send_gmail_message", {})
+                    self.assertIn("Unknown tool", blocked.content[0].text)
                 label = await client.call_tool("manage_gmail_label", dict(action="create", name="People"))
                 self.assertIn("ID: Label_1", label.content[0].text)
                 filed = await client.call_tool("batch_modify_gmail_message_labels", dict(
                     message_ids=["abc1"], add_label_ids=["Label_1"], remove_label_ids=["INBOX"]))
                 self.assertFalse(filed.is_error, filed.content)
                 self.assertIn("Applied: 1/1", filed.content[0].text)
+                for args, expected in ((dict(subject="Test subject", body=BODY), "Draft created"),
+                                       (dict(action="list", query="subject:test"), "Subject: Test subject"),
+                                       (dict(action="update", draft_id="draft1", body="Updated draft"), "Draft updated")):
+                    draft = await client.call_tool("draft_gmail_message", args)
+                    self.assertFalse(draft.is_error, draft.content)
+                    self.assertIn(expected, draft.content[0].text)
+                    self.assertIn("Draft ID: draft1", draft.content[0].text)
 
 
 if __name__ == "__main__":

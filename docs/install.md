@@ -210,10 +210,11 @@ Claude's named approvals still apply. Tool names and capabilities can change.
 
 ### Other upgrades
 
-To let an existing Gmail install label and archive mail, update `hosted_oauth.py`,
-`hosted_login.py` and `scripts/gmail/transport.py` together. Then sign in again
-with the [permissions](services.md#gmail-permissions-and-tokens) you want and restart
-both clients. Existing profiles keep working with the permissions they have.
+To let an existing Gmail install label and archive mail and save drafts, update
+`hosted_oauth.py`, `hosted_login.py` and `scripts/gmail/transport.py` together. Then
+sign in again with the [permissions](services.md#gmail-permissions-and-tokens) you
+want and restart both clients. Existing profiles keep working with the permissions
+they have. A profile that already allows organizing gets drafts without a new sign-in.
 
 When adding Gmail to an older install, update `token_store.py`, `hosted_oauth.py`
 and `hosted_login.py` together with `scripts/gmail/transport.py`. Check that

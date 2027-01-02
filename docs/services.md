@@ -126,9 +126,9 @@ Both clients run the community [Google Workspace MCP](https://github.com/taylorw
 server locally over stdio, pinned to [`workspace-mcp==2.12.0`](https://pypi.org/project/workspace-mcp/2.12.0/).
 The `gmail` entry enables seven read-only tools for search, individual and
 batch message and thread reads, attachments and labels. Opting into organizing
-adds three label tools, which can also archive mail. Opting into sending adds
-only `send_gmail_message`. No mode exposes tools to manage drafts. Other
-Workspace services stay disabled.
+adds three label tools, which can also archive mail, and `draft_gmail_message`.
+Opting into sending adds only `send_gmail_message`. Other Workspace services
+stay disabled.
 
 > [!IMPORTANT]
 > This server calls the Gmail REST API directly. Starting **February 1, 2027**,
@@ -149,9 +149,9 @@ Workspace services stay disabled.
    private directory. The helper reads the `installed` client ID and secret.
 3. Run the [Gmail login command](../README.md#gmail-setup) in a private
    terminal. Enter the path to the downloaded JSON when prompted, or supply
-   `--client-file "/path/to/client_secret.json"`. For labeling and archiving,
-   add `--allow-organize`. For sending, add `--allow-send`. Select the
-   intended account and check the
+   `--client-file "/path/to/client_secret.json"`. For labeling, archiving
+   and saving drafts, add `--allow-organize`. For sending, add `--allow-send`.
+   Select the intended account and check the
    [requested scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
    against the table below.
    The helper uses [PKCE and a loopback callback](https://developers.google.com/identity/protocols/oauth2/native-app)
@@ -167,22 +167,24 @@ Workspace services stay disabled.
 | Login option | Google scopes | Community server permissions |
 |---|---|---|
 | Default | `gmail.readonly` | `gmail:readonly` |
-| `--allow-organize` | `gmail.readonly`, `gmail.labels` and `gmail.modify` | `gmail:readonly+organize` |
+| `--allow-organize` | `gmail.readonly`, `gmail.labels` and `gmail.modify` | `gmail:readonly+organize+drafts` |
 | `--allow-send` | `gmail.readonly` and `gmail.send` | `gmail:readonly+send` |
-| Both options | All four scopes | `gmail:readonly+organize+send` |
+| Both options | All four scopes | `gmail:readonly+organize+drafts+send` |
 
-Organizing adds `manage_gmail_label`, `modify_gmail_message_labels` and
-`batch_modify_gmail_message_labels`. Google has no narrower scope for labeling
-messages than `gmail.modify`, which also covers sending and Trash. The server
-keeps its send and draft tools off unless you allow sending. The label tools
-can still move a message to Trash or Spam by adding that label.
+Organizing adds `manage_gmail_label`, `modify_gmail_message_labels`,
+`batch_modify_gmail_message_labels` and `draft_gmail_message`. Google has no
+narrower scope for labeling messages than `gmail.modify`, which also covers
+drafts, sending and Trash. The server keeps its send tool off unless you allow
+sending. The label tools can still move a message to Trash or Spam by adding
+that label, and the draft tool can permanently delete drafts.
 
-Sending allows the agent to email other people as you. The combined settings
-skip the community server's level for managing drafts. The login helper
-rejects missing or additional scopes before replacing a working profile.
+Sending allows the agent to email other people as you. It doesn't add the label
+and draft tools, so the settings above name each level: the community server's
+`gmail:send` level alone would include them. The login helper rejects missing
+or additional scopes before replacing a working profile.
 
 To change the permissions of an existing project profile, run the login again
-from the project root with every option you want. This one adds labeling.
+from the project root with every option you want. This one adds labeling and drafts.
 
 ```sh
 python3 setup/hosted_login.py gmail --replace --allow-organize
